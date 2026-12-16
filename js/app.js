@@ -11,6 +11,9 @@ const PAPEIS = { adm: "ADM", lancador: "Lançador", visualizacao: "Visualizaçã
 const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 if (window.Chart) { Chart.defaults.locale = "pt-BR"; Chart.defaults.font.size = 13; }
+const respDe = (v) => (v?.condutor_id ? S.condutores.find((c) => c.id === v.condutor_id) : null);
+const CORES = ["#1E5AA8", "#F26B21", "#7DC243", "#7B4FD6", "#E8457C", "#15A6B8", "#F5B700", "#2E9D6B", "#C0392B", "#5D6D7E", "#FF8A5C", "#3FA9F5", "#9B59B6", "#16A085", "#D35400", "#8E44AD", "#27AE60", "#E67E22"];
+const quemUsou = (d) => d.condutor || (d.setor ? "🏢 " + d.setor : "Sem condutor");
 const S = { perfil: null, veiculos: [], condutores: [], combustiveis: [], dados: [], ano: null, arquivo: null, leitura: null, graf: {} };
 
 function toast(msg, ms = 3000) {
@@ -114,7 +117,8 @@ function montarFiltros() {
     S.ano = +e.target.value; $("#f-ano").value = S.ano; $("#d-ano").value = S.ano; await carregarDados();
   }));
   ["#f-mes", "#f-veic", "#f-cond", "#f-comb"].forEach((s) => $(s).addEventListener("change", renderLista));
-  ["#d-mes", "#d-tipo"].forEach((s) => $(s).addEventListener("change", renderDash));
+  opcoes($("#d-cond"), S.condutores.map((c) => [c.id, c.nome]));
+  ["#d-mes", "#d-tipo", "#d-cond"].forEach((s) => $(s).addEventListener("change", renderDash));
 }
 function filtrados() {
   const m = $("#f-mes").value, v = $("#f-veic").value, c = $("#f-cond").value, k = $("#f-comb").value;
@@ -222,11 +226,18 @@ function abrirRevisao(lido, manual, registro = null) {
     else if (lido.placa_lida && veic && lido.placa_lida.replace(/\W/g, "").toUpperCase() !== veic.placa) dica.textContent = `Lido "${lido.placa_lida}", corrigido para ${veic.placa}.`;
   }
   // condutor
-  const cond = r.condutor_id ? S.condutores.find((c) => c.id == r.condutor_id) : S.condutores.find((c) => c.nome === lido.condutor);
+  const condLido = S.condutores.find((c) => c.nome === lido.condutor);
+  const resp = respDe(veic);
+  const cond = r.condutor_id ? S.condutores.find((c) => c.id == r.condutor_id) : condLido || resp;
   f.condutor_id.value = cond ? cond.id : "";
-  if (lido.condutor_lido || lido.condutor) {
-    marcar("condutor", !!cond);
-    if (!cond && !registro) $(`label[data-campo="condutor"] .dica`, f).textContent = `Nome lido: ${lido.condutor_lido || lido.condutor} (não cadastrado)`;
+  if (!registro) {
+    const lc = $(`label[data-campo="condutor"]`, f), dica = $(".dica", lc);
+    if (lido.condutor_lido || lido.condutor) {
+      marcar("condutor", !!condLido);
+      if (!condLido) dica.textContent = `Nome lido: ${lido.condutor_lido || lido.condutor} (não cadastrado)` + (resp ? ` · responsável da ${veic.placa}: ${resp.nome}` : "");
+    } else if (resp) {
+      $("i", lc).innerHTML = `<span class="tag tag-resp">responsável do veículo</span>`;
+    }
   }
   // combustível
   f.combustivel.value = r.combustivel || lido.combustivel || veic?.combustivel_padrao || S.combustiveis[0]?.nome;
@@ -252,7 +263,18 @@ $("#form-abast").addEventListener("input", (e) => {
   if (l && l.classList.contains("conferir")) { l.classList.remove("conferir"); l.classList.add("lido"); $("i", l).innerHTML = `<span class="tag tag-ok">conferido</span>`; }
   conferir();
 });
-$("#form-abast").addEventListener("change", conferir);
+$("#form-abast").addEventListener("change", (e) => {
+  const f = e.currentTarget;
+  if (e.target.name === "veiculo_id" && !S.editando) {
+    const resp = respDe(S.veiculos.find((v) => v.id == f.veiculo_id.value));
+    if (resp) {
+      f.condutor_id.value = resp.id;
+      const lc = $(`label[data-campo="condutor"]`, f); lc.classList.remove("conferir", "lido");
+      $("i", lc).innerHTML = `<span class="tag tag-resp">responsável do veículo</span>`;
+    }
+  }
+  conferir();
+});
 
 let _conf = 0;
 async function conferir() {
@@ -269,6 +291,10 @@ async function conferir() {
   if (veic && veic.combustivel_padrao && comb && veic.combustivel_padrao !== comb.nome)
     av.push(["medio", `Esse veículo normalmente usa ${veic.combustivel_padrao}.`]);
   if (km == null) av.push(["medio", "Sem km: o abastecimento entra no gasto, mas não no cálculo de km/L."]);
+  const resp = respDe(veic);
+  if (resp && f.condutor_id.value && +f.condutor_id.value !== resp.id)
+    av.push(["medio", `O responsável atual da ${veic.placa} é ${resp.nome}. Confira se foi outra pessoa que abasteceu.`]);
+  if (veic && !resp && veic.tipo === "Motocicleta") av.push(["medio", `A moto ${veic.placa} está sem responsável no cadastro.`]);
 
   if (veic && f.data.value) {
     // último km do veículo antes desta data
@@ -367,6 +393,7 @@ async function abrirDetalhe(id) {
       <dt>Veículo</dt><dd>${esc(d.placa)} · ${esc(d.tipo)} ${esc(d.modelo || "")}</dd>
       <dt>Setor</dt><dd>${esc(d.setor || "—")}</dd>
       <dt>Condutor</dt><dd>${esc(d.condutor || "—")}</dd>
+      <dt>Responsável atual</dt><dd>${esc(respDe(S.veiculos.find((v) => v.id === d.veiculo_id))?.nome || "—")}</dd>
       <dt>Combustível</dt><dd>${esc(d.combustivel)}</dd>
       <dt>Litros</dt><dd>${num(d.litros, 3)}</dd>
       <dt>Valor total</dt><dd>${brl(d.valor_total)}</dd>
@@ -424,34 +451,55 @@ function agrupar(ds, chave) {
 }
 function renderDash() {
   if (!$("#d-ano").value) return;
-  const mes = $("#d-mes").value, tipo = $("#d-tipo").value;
-  const base = S.dados.filter((d) => !tipo || d.tipo === tipo);
+  const mes = $("#d-mes").value, tipo = $("#d-tipo").value, condF = $("#d-cond").value;
+  const base = S.dados.filter((d) => (!tipo || d.tipo === tipo) && (!condF || d.condutor_id == condF));
   const ds = base.filter((d) => !mes || d.mes == mes);
   const t = agrupar(ds, () => "t").get("t") || { valor: 0, litros: 0, n: 0, kmR: 0, litrosKm: 0, valorKm: 0 };
-  const kpi = (r, v) => `<div class="kpi"><span>${r}</span><strong>${v}</strong></div>`;
-  $("#kpis").innerHTML = kpi("Valor abastecido", brl(t.valor)) + kpi("Litros", num(t.litros, 1)) + kpi("Abastecimentos", num(t.n)) +
-    kpi("Km rodados", num(t.kmR)) + kpi("Preço médio/L", brl(t.litros ? t.valor / t.litros : null)) +
-    kpi("Custo por km", t.kmR ? brl(t.valorKm / t.kmR) : "—");
+  const kpi = (ic, r, v) => `<div class="kpi"><span class="kpi-ic">${ic}</span><span>${r}</span><strong>${v}</strong></div>`;
+  $("#kpis").innerHTML = kpi("💰", "Valor abastecido", brl(t.valor)) + kpi("⛽", "Litros", num(t.litros, 1)) + kpi("🧾", "Abastecimentos", num(t.n)) +
+    kpi("🛣️", "Km rodados", num(t.kmR)) + kpi("🏷️", "Preço médio/L", brl(t.litros ? t.valor / t.litros : null)) +
+    kpi("📏", "Custo por km", t.kmR ? brl(t.valorKm / t.kmR) : "—");
 
   const pm = agrupar(base, (d) => d.mes);
-  const cor = "#2e75b6";
-  grafico("g-mes", "bar", MESES.map((m) => m.slice(0, 3)), [{ label: "R$", data: MESES.map((_, i) => +(pm.get(i + 1)?.valor || 0).toFixed(2)), backgroundColor: MESES.map((_, i) => (mes && i + 1 != mes ? "#bcd3ea" : cor)) }]);
-  grafico("g-litros", "bar", MESES.map((m) => m.slice(0, 3)), [{ label: "Litros", data: MESES.map((_, i) => +(pm.get(i + 1)?.litros || 0).toFixed(1)), backgroundColor: "#1e8a4c" }]);
+  const meses = MESES.map((m) => m.slice(0, 3));
+  grafico("g-mes", "bar", meses, [{ label: "R$", data: MESES.map((_, i) => +(pm.get(i + 1)?.valor || 0).toFixed(2)),
+    backgroundColor: MESES.map((_, i) => (mes && i + 1 != mes ? "#c9d6ea" : CORES[i % CORES.length])), borderRadius: 8 }]);
+  grafico("g-litros", "line", meses, [{ label: "Litros", data: MESES.map((_, i) => (pm.get(i + 1) ? +pm.get(i + 1).litros.toFixed(1) : null)),
+    borderColor: "#7DC243", backgroundColor: "rgba(125,194,67,.25)", fill: true, tension: .35, pointRadius: 5, pointBackgroundColor: "#F26B21" }]);
   const pv = [...agrupar(ds, (d) => d.placa).entries()].sort((a, b) => b[1].valor - a[1].valor);
-  grafico("g-veic", "bar", pv.map((x) => x[0]), [{ label: "R$", data: pv.map((x) => +x[1].valor.toFixed(2)), backgroundColor: cor }], { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
+  grafico("g-veic", "bar", pv.map((x) => x[0]), [{ label: "R$", data: pv.map((x) => +x[1].valor.toFixed(2)), backgroundColor: pv.map((_, i) => CORES[i % CORES.length]), borderRadius: 6 }],
+    { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
+  const pcd = [...agrupar(ds, quemUsou).entries()].sort((a, b) => b[1].valor - a[1].valor);
+  grafico("g-cond", "bar", pcd.map((x) => x[0]), [{ label: "R$", data: pcd.map((x) => +x[1].valor.toFixed(2)), backgroundColor: pcd.map((_, i) => CORES[(i + 3) % CORES.length]), borderRadius: 6 }],
+    { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
   const pc = [...agrupar(ds, (d) => d.combustivel).entries()];
-  grafico("g-comb", "doughnut", pc.map((x) => x[0]), [{ data: pc.map((x) => +x[1].valor.toFixed(2)), backgroundColor: ["#2e75b6", "#1e8a4c", "#e9a23b", "#8e44ad"] }]);
+  grafico("g-comb", "doughnut", pc.map((x) => x[0]), [{ data: pc.map((x) => +x[1].valor.toFixed(2)), backgroundColor: ["#1E5AA8", "#7DC243", "#F26B21", "#7B4FD6"], borderWidth: 3 }]);
+
+  const kmlDe = (a) => (a.litrosKm ? a.kmR / a.litrosKm : null);
+  // desempenho por condutor (usuário do veículo)
+  const veicsDe = (fn) => [...new Set(ds.filter(fn).map((d) => d.placa))].join(", ");
+  $("#tabela-cond-desemp").innerHTML = `<thead><tr><th>Condutor</th><th>Veículos usados</th><th>Responsável hoje por</th><th class="num">Abast.</th><th class="num">Valor</th>
+    <th class="num">Litros</th><th class="num">Km rodados</th><th class="num">Km/L</th><th class="num">R$/km</th></tr></thead><tbody>` +
+    pcd.map(([nome, a]) => {
+      const c = S.condutores.find((x) => x.nome === nome);
+      const hoje = c ? S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => v.placa).join(", ") : "";
+      return `<tr><td><b>${esc(nome)}</b></td><td>${esc(veicsDe((d) => quemUsou(d) === nome))}</td><td>${esc(hoje || "—")}</td>
+        <td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td><td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td>
+        <td class="num"><b>${num(kmlDe(a), 1)}</b></td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`;
+    }).join("") + "</tbody>";
 
   // desempenho por veículo, comparando com a média do tipo
   const porTipo = agrupar(ds, (d) => d.tipo);
   const info = new Map(ds.map((d) => [d.placa, d]));
-  $("#tabela-desemp").innerHTML = `<thead><tr><th>Placa</th><th>Tipo</th><th>Setor</th><th>Condutores no período</th><th class="num">Abast.</th>
+  $("#tabela-desemp").innerHTML = `<thead><tr><th>Placa</th><th>Tipo</th><th>Setor</th><th>Responsável atual</th><th>Condutores no período</th><th class="num">Abast.</th>
     <th class="num">Valor</th><th class="num">Litros</th><th class="num">Km rodados</th><th class="num">Km/L</th><th class="num">Média do tipo</th><th class="num">R$/km</th></tr></thead><tbody>` +
     pv.map(([placa, a]) => {
       const i = info.get(placa); const mt = porTipo.get(i.tipo);
-      const kml = a.litrosKm ? a.kmR / a.litrosKm : null, med = mt.litrosKm ? mt.kmR / mt.litrosKm : null;
+      const kml = kmlDe(a), med = kmlDe(mt);
       const conds = [...new Set(ds.filter((d) => d.placa === placa && d.condutor).map((d) => d.condutor))].join(", ");
-      return `<tr class="${kml && med && kml < med * 0.8 ? "ruim" : ""}"><td>${esc(placa)}</td><td>${esc(i.tipo)}</td><td>${esc(i.setor || "")}</td><td>${esc(conds || "—")}</td>
+      const resp = respDe(S.veiculos.find((v) => v.placa === placa));
+      return `<tr class="${kml && med && kml < med * 0.8 ? "ruim" : ""}"><td><b>${esc(placa)}</b></td><td>${esc(i.tipo)}</td><td>${esc(i.setor || "")}</td>
+        <td>${resp ? `<span class="chip">👤 ${esc(resp.nome)}</span>` : "—"}</td><td>${esc(conds || "—")}</td>
         <td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td><td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td>
         <td class="num"><b>${num(kml, 1)}</b></td><td class="num">${num(med, 1)}</td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`;
     }).join("") + "</tbody>";
@@ -484,22 +532,70 @@ function renderAlertas() {
 function renderCadastros() {
   const fv = $("#form-veic");
   fv.combustivel_padrao.innerHTML = `<option value="">Combustível padrão</option>` + S.combustiveis.map((c) => `<option>${esc(c.nome)}</option>`).join("");
-  $("#tabela-veic").innerHTML = `<thead><tr><th>Placa</th><th>Tipo</th><th>Marca</th><th>Modelo</th><th>Setor</th><th>Combustível</th><th>Situação</th></tr></thead><tbody>` +
-    S.veiculos.map((v) => `<tr class="clicavel" data-id="${v.id}"><td>${esc(v.placa)}</td><td>${esc(v.tipo)}</td><td>${esc(v.marca || "")}</td><td>${esc(v.modelo || "")}</td>
-      <td>${esc(v.setor || "")}</td><td>${esc(v.combustivel_padrao || "")}</td><td>${v.ativo ? "Ativo" : "Inativo"}</td></tr>`).join("") + "</tbody>";
-  $$("#tabela-veic tr.clicavel").forEach((tr) => tr.addEventListener("click", () => {
+  $("#tabela-veic").innerHTML = `<thead><tr><th>Placa</th><th>Tipo</th><th>Responsável (usuário)</th><th></th><th>Marca</th><th>Modelo</th><th>Setor</th><th>Combustível</th><th>Situação</th></tr></thead><tbody>` +
+    S.veiculos.map((v) => {
+      const r = respDe(v);
+      return `<tr class="clicavel" data-id="${v.id}"><td><b>${esc(v.placa)}</b></td><td>${v.tipo === "Motocicleta" ? "🏍️" : "🛻"} ${esc(v.tipo)}</td>
+      <td>${r ? `<span class="chip">👤 ${esc(r.nome)}</span>` : `<span class="chip chip-vazio">sem responsável</span>`}</td>
+      <td><button class="btn btn-laranja btn-peq btn-alterar" data-id="${v.id}">🔁 Alterar</button></td>
+      <td>${esc(v.marca || "")}</td><td>${esc(v.modelo || "")}</td>
+      <td>${esc(v.setor || "")}</td><td>${esc(v.combustivel_padrao || "")}</td><td>${v.ativo ? "✅ Ativo" : "⛔ Inativo"}</td></tr>`;
+    }).join("") + "</tbody>";
+  $$("#tabela-veic tr.clicavel").forEach((tr) => tr.addEventListener("click", (e) => {
+    if (e.target.closest(".btn-alterar")) return;
     const v = S.veiculos.find((x) => x.id == tr.dataset.id);
     ["id", "placa", "tipo", "marca", "modelo", "setor", "combustivel_padrao"].forEach((k) => (fv[k].value = v[k] ?? ""));
     fv.ativo.checked = v.ativo; fv.placa.focus();
   }));
+  $$("#tabela-veic .btn-alterar").forEach((b) => b.addEventListener("click", () => abrirAlterarResp(+b.dataset.id)));
   const fc = $("#form-cond");
-  $("#tabela-cond").innerHTML = `<thead><tr><th>Nome</th><th>Situação</th><th class="num">Abastecimentos no ano</th></tr></thead><tbody>` +
-    S.condutores.map((c) => `<tr class="clicavel" data-id="${c.id}"><td>${esc(c.nome)}</td><td>${c.ativo ? "Ativo" : "Inativo"}</td>
+  $("#tabela-cond").innerHTML = `<thead><tr><th>Nome</th><th>Responsável hoje por</th><th>Situação</th><th class="num">Abastecimentos no ano</th></tr></thead><tbody>` +
+    S.condutores.map((c) => `<tr class="clicavel" data-id="${c.id}"><td><b>${esc(c.nome)}</b></td>
+      <td>${esc(S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => v.placa).join(", ") || "—")}</td><td>${c.ativo ? "✅ Ativo" : "⛔ Inativo"}</td>
       <td class="num">${S.dados.filter((d) => d.condutor_id === c.id).length}</td></tr>`).join("") + "</tbody>";
   $$("#tabela-cond tr.clicavel").forEach((tr) => tr.addEventListener("click", () => {
     const c = S.condutores.find((x) => x.id == tr.dataset.id); fc.id.value = c.id; fc.nome.value = c.nome; fc.ativo.checked = c.ativo; fc.nome.focus();
   }));
 }
+
+/* ---------- ALTERAR RESPONSÁVEL (com senha) ---------- */
+async function abrirAlterarResp(veicId) {
+  const v = S.veiculos.find((x) => x.id === veicId); if (!v) return;
+  const f = $("#form-resp"); f.reset();
+  f.veiculo_id.value = v.id;
+  const atual = respDe(v);
+  $("#resp-veic").innerHTML = `${v.tipo === "Motocicleta" ? "🏍️" : "🛻"} <b>${esc(v.placa)}</b> · ${esc(v.tipo)} ${esc(v.modelo || "")}`;
+  $("#resp-atual").innerHTML = atual ? `👤 <b>${esc(atual.nome)}</b>` : "<i>sem responsável</i>";
+  f.condutor_id.innerHTML = `<option value="">— sem responsável —</option>` +
+    S.condutores.filter((c) => c.ativo).map((c) => `<option value="${c.id}" ${atual?.id === c.id ? "disabled" : ""}>${esc(c.nome)}${atual?.id === c.id ? " (atual)" : ""}</option>`).join("");
+  f.condutor_id.value = "";
+  f.data.value = hojeISO();
+  $("#resp-msg").textContent = "";
+  $("#resp-hist").innerHTML = "<p class='legenda'>Carregando histórico…</p>";
+  $("#modal-resp").classList.remove("oculto");
+  const { data } = await sb.from("comb_veiculo_responsaveis").select("*").eq("veiculo_id", v.id).order("inicio", { ascending: false }).order("id", { ascending: false });
+  const nome = (id) => S.condutores.find((c) => c.id === id)?.nome || "—";
+  $("#resp-hist").innerHTML = (data || []).length
+    ? `<table class="tabela"><thead><tr><th>Responsável</th><th>De</th><th>Até</th><th>Motivo</th></tr></thead><tbody>` +
+      data.map((h) => `<tr><td>${esc(nome(h.condutor_id))}</td><td>${dataBR(h.inicio)}</td><td>${h.fim ? dataBR(h.fim) : "<b>atual</b>"}</td><td>${esc(h.motivo || "")}</td></tr>`).join("") + "</tbody></table>"
+    : "<p class='legenda'>Sem histórico ainda.</p>";
+}
+$("#form-resp")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, msg = $("#resp-msg"), btn = $("#btn-resp-salvar");
+  msg.textContent = "";
+  if (!f.senha.value) { msg.textContent = "Digite a sua senha para confirmar."; return; }
+  btn.disabled = true; btn.textContent = "Confirmando…";
+  const { error } = await sb.rpc("comb_trocar_responsavel", {
+    p_veiculo: +f.veiculo_id.value, p_condutor: f.condutor_id.value ? +f.condutor_id.value : null,
+    p_data: f.data.value || null, p_motivo: f.motivo.value, p_senha: f.senha.value,
+  });
+  btn.disabled = false; btn.textContent = "🔒 Confirmar alteração";
+  if (error) { msg.textContent = error.message; return; }
+  $("#modal-resp").classList.add("oculto");
+  toast("Responsável alterado! 🎉");
+  await carregarCadastros(); renderCadastros(); renderDash();
+});
 async function salvarCad(tabela, form, reg) {
   const id = form.id.value;
   const { error } = id ? await sb.from(tabela).update(reg).eq("id", id) : await sb.from(tabela).insert(reg);
@@ -510,14 +606,15 @@ async function salvarCad(tabela, form, reg) {
 function montarSelectsFiltro() {
   opcoes($("#f-veic"), S.veiculos.map((v) => [v.id, `${v.placa} – ${v.tipo}`]));
   opcoes($("#f-cond"), S.condutores.map((c) => [c.id, c.nome]));
+  opcoes($("#d-cond"), S.condutores.map((c) => [c.id, c.nome]));
 }
 $("#form-veic")?.addEventListener("submit", (e) => {
   e.preventDefault(); const f = e.target;
-  salvarCad("veiculos", f, { placa: f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), tipo: f.tipo.value, marca: f.marca.value || null,
+  salvarCad("comb_veiculos", f, { placa: f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), tipo: f.tipo.value, marca: f.marca.value || null,
     modelo: f.modelo.value || null, setor: f.setor.value || null, combustivel_padrao: f.combustivel_padrao.value || null, ativo: f.ativo.checked });
 });
 $("#form-cond")?.addEventListener("submit", (e) => {
-  e.preventDefault(); const f = e.target; salvarCad("condutores", f, { nome: f.nome.value.trim(), ativo: f.ativo.checked });
+  e.preventDefault(); const f = e.target; salvarCad("comb_condutores", f, { nome: f.nome.value.trim(), ativo: f.ativo.checked });
 });
 $("#veic-limpar")?.addEventListener("click", () => { $("#form-veic").reset(); $("#form-veic").id.value = ""; });
 $("#cond-limpar")?.addEventListener("click", () => { $("#form-cond").reset(); $("#form-cond").id.value = ""; });

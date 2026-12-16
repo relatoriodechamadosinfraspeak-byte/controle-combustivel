@@ -11,9 +11,13 @@
 
 <!-- ================= LOGIN ================= -->
 <section id="tela-login" class="login-wrap">
+  <div class="flutuantes" aria-hidden="true">
+    <span>⛽</span><span>🏍️</span><span>🛻</span><span>💨</span><span>🛣️</span><span>⛽</span><span>🏍️</span><span>💨</span><span>🛻</span><span>🏁</span>
+  </div>
   <form id="form-login" class="login-box" autocomplete="on">
-    <div class="logo">⛽</div>
-    <h1>Controle de Combustível</h1>
+    <img src="img/logo-redemob.png" alt="RedeMob Consórcio" class="logo-empresa">
+    <div class="login-titulo"><span class="bomba">⛽</span><h1>Controle de Combustível</h1></div>
+    <p class="login-sub">Abasteceu? Fotografou, conferiu, salvou! 🚀</p>
     <label>Usuário
       <input id="login-usuario" placeholder="ex.: marcelo.melo" autocomplete="username" required>
     </label>
@@ -49,7 +53,7 @@
 <!-- ================= SISTEMA ================= -->
 <div id="app" class="oculto">
   <header class="topo">
-    <div class="marca">⛽ Controle de Combustível</div>
+    <div class="marca"><img src="img/logo-redemob.png" alt="RedeMob" class="logo-topo"><span>⛽ Controle de Combustível</span></div>
     <nav id="menu">
       <button data-aba="lancar" class="so-lanca">➕ Lançar</button>
       <button data-aba="lista">📋 Abastecimentos</button>
@@ -66,7 +70,7 @@
     <!-- ---------- LANÇAR ---------- -->
     <section id="aba-lancar" class="aba">
       <div id="passo-envio" class="cartao">
-        <h2>Novo abastecimento</h2>
+        <h2>⛽ Novo abastecimento</h2>
         <p>Tire uma foto ou escolha o arquivo do comprovante. O sistema lê os dados e mostra para você conferir antes de salvar.</p>
         <label class="area-envio" id="area-envio">
           <input type="file" id="arquivo" accept="image/*,application/pdf" hidden>
@@ -136,15 +140,23 @@
         <label>Ano <select id="d-ano"></select></label>
         <label>Mês <select id="d-mes"></select></label>
         <label>Tipo <select id="d-tipo"><option value="">Todos</option><option>Motocicleta</option><option>Pickup</option></select></label>
+        <label>Condutor (usuário do veículo) <select id="d-cond"></select></label>
       </div>
       <div id="kpis" class="kpis"></div>
-      <div class="graficos">
-        <div class="cartao"><h3>Gasto por mês (R$)</h3><canvas id="g-mes"></canvas></div>
-        <div class="cartao"><h3>Litros por mês</h3><canvas id="g-litros"></canvas></div>
-        <div class="cartao"><h3>Gasto por veículo (R$)</h3><canvas id="g-veic"></canvas></div>
-        <div class="cartao"><h3>Gasto por combustível</h3><canvas id="g-comb"></canvas></div>
+      <div class="graficos g3">
+        <div class="cartao"><h3>📅 Gasto por mês (R$)</h3><canvas id="g-mes"></canvas></div>
+        <div class="cartao"><h3>⛽ Litros por mês</h3><canvas id="g-litros"></canvas></div>
+        <div class="cartao"><h3>🛢️ Gasto por combustível</h3><canvas id="g-comb"></canvas></div>
       </div>
-      <div class="cartao"><h3>Desempenho por veículo</h3>
+      <div class="graficos">
+        <div class="cartao"><h3>🏍️ Gasto por veículo (R$)</h3><canvas id="g-veic"></canvas></div>
+        <div class="cartao"><h3>👤 Gasto por condutor (R$)</h3><canvas id="g-cond"></canvas></div>
+      </div>
+      <div class="cartao"><h3>👤 Desempenho por condutor (usuário do veículo)</h3>
+        <div class="tabela-wrap"><table id="tabela-cond-desemp" class="tabela"></table></div>
+        <p class="legenda">Considera quem abasteceu em cada lançamento. "Responsável hoje por" mostra a moto que está com a pessoa agora.</p>
+      </div>
+      <div class="cartao"><h3>🏁 Desempenho por veículo</h3>
         <div class="tabela-wrap"><table id="tabela-desemp" class="tabela"></table></div>
         <p class="legenda">km/L e R$/km consideram só os abastecimentos com km informado. Abaixo da média do tipo em mais de 20% fica destacado.</p>
       </div>
@@ -152,7 +164,7 @@
 
     <!-- ---------- ALERTAS ---------- -->
     <section id="aba-alertas" class="aba oculto">
-      <div class="cartao"><h2>Alertas para conferir</h2>
+      <div class="cartao"><h2>⚠️ Alertas para conferir</h2>
         <p class="legenda">Km que voltou, km sem informação, salto grande de km, preço fora da faixa e possíveis lançamentos repetidos.</p>
         <div class="tabela-wrap"><table id="tabela-alertas" class="tabela"></table></div>
       </div>
@@ -161,7 +173,7 @@
     <!-- ---------- CADASTROS ---------- -->
     <section id="aba-cadastros" class="aba oculto">
       <div class="cartao">
-        <h2>Veículos</h2>
+        <h2>🏍️ Veículos e responsáveis</h2><p class="legenda">Cada veículo tem o seu responsável (usuário). Para trocar, clique em <b>🔁 Alterar</b>: a troca pede a sua senha e fica registrada no histórico.</p>
         <form id="form-veic" class="linha-form">
           <input name="id" type="hidden">
           <input name="placa" placeholder="Placa (TFA5B98)" required maxlength="8">
@@ -177,7 +189,7 @@
         <div class="tabela-wrap"><table id="tabela-veic" class="tabela"></table></div>
       </div>
       <div class="cartao">
-        <h2>Condutores</h2>
+        <h2>👤 Condutores</h2>
         <form id="form-cond" class="linha-form">
           <input name="id" type="hidden">
           <input name="nome" placeholder="Nome" required>
@@ -192,7 +204,7 @@
     <!-- ---------- USUÁRIOS ---------- -->
     <section id="aba-usuarios" class="aba oculto">
       <div class="cartao">
-        <h2>Usuários</h2>
+        <h2>🔑 Usuários do sistema</h2>
         <form id="form-usu" class="linha-form">
           <input name="usuario" placeholder="usuário (nome.sobrenome)" required>
           <input name="nome" placeholder="Nome completo" required>
@@ -216,6 +228,34 @@
     <button class="fechar" data-fechar="modal-detalhe">✕</button>
     <div id="detalhe-corpo"></div>
   </div>
+</div>
+
+<!-- ================= ALTERAR RESPONSÁVEL ================= -->
+<div id="modal-resp" class="modal oculto">
+  <form id="form-resp" class="modal-box medio">
+    <button type="button" class="fechar" data-fechar="modal-resp">✕</button>
+    <h2>🔁 Alterar responsável do veículo</h2>
+    <input type="hidden" name="veiculo_id">
+    <div class="resp-topo">
+      <div><small>Veículo</small><div id="resp-veic"></div></div>
+      <div><small>Responsável atual</small><div id="resp-atual"></div></div>
+    </div>
+    <div class="grade grade2">
+      <label>Novo responsável <select name="condutor_id"></select></label>
+      <label>A partir de <input type="date" name="data" required></label>
+      <label class="col3">Motivo <input name="motivo" placeholder="ex.: troca de moto, férias, desligamento…"></label>
+      <label class="col3">🔒 Sua senha (confirmação do ADM)
+        <span class="senha-wrap"><input type="password" name="senha" id="resp-senha" autocomplete="current-password" required>
+        <button type="button" class="olho" data-alvo="resp-senha">👁</button></span></label>
+    </div>
+    <p id="resp-msg" class="msg-erro"></p>
+    <div class="botoes">
+      <button type="button" class="btn btn-sec" data-fechar="modal-resp">Cancelar</button>
+      <button type="submit" class="btn btn-pri" id="btn-resp-salvar">🔒 Confirmar alteração</button>
+    </div>
+    <h3>📜 Histórico de responsáveis</h3>
+    <div id="resp-hist"></div>
+  </form>
 </div>
 
 <div id="aviso-flutuante" class="toast oculto"></div>
