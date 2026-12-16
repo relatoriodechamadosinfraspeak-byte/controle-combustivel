@@ -207,3 +207,6 @@ td.acoes{display:flex;gap:6px}
 /* filtros inteligentes */
 select.filtro-ativo{border-color:var(--laranja);background:#FFF4EC;font-weight:700}
 select option:disabled{color:#B5BCC8}
+
+.novo-cond{background:#FFF4EC;border:2px dashed var(--laranja);border-radius:14px;padding:12px}
+.novo-cond small{color:var(--cinza);font-weight:500}

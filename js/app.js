@@ -667,6 +667,9 @@ function renderCadastros() {
     }).join("") : `<tr><td colspan="9">Nenhuma troca registrada.</td></tr>`) + "</tbody>";
 
   const fc = $("#form-cond");
+  fc.veiculo.innerHTML = `<option value="">Atribuir ao veículo (opcional)</option>` +
+    [...S.veiculos].filter((v) => v.ativo).sort((a, b) => ORDEM_TIPO(a.tipo) - ORDEM_TIPO(b.tipo) || a.placa.localeCompare(b.placa))
+      .map((v) => `<option value="${v.id}">${ICONE_TIPO(v.tipo)} ${esc(v.placa)}${respDe(v) ? " · hoje: " + esc(respDe(v).nome) : " · sem responsável"}</option>`).join("");
   $("#tabela-cond").innerHTML = `<thead><tr><th>Nome</th><th>Responsável hoje por</th><th>Situação</th><th class="num">Abastecimentos no ano</th></tr></thead><tbody>` +
     S.condutores.map((c) => `<tr class="clicavel" data-id="${c.id}"><td><b>${esc(c.nome)}</b></td>
       <td>${esc(S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => `${ICONE_TIPO(v.tipo)} ${v.placa}`).join(", ") || "—")}</td><td>${c.ativo ? "✅ Ativo" : "⛔ Inativo"}</td>
@@ -677,7 +680,7 @@ function renderCadastros() {
 }
 
 /* ---------- ALTERAR / RETORNAR RESPONSÁVEL (com senha) ---------- */
-async function abrirAlterarResp(veicId, retorno) {
+async function abrirAlterarResp(veicId, retorno, condPre = null) {
   const v = S.veiculos.find((x) => x.id === veicId); if (!v) return;
   const f = $("#form-resp"); f.reset();
   f.veiculo_id.value = v.id; f.dataset.retorno = retorno ? "1" : "";
@@ -688,9 +691,11 @@ async function abrirAlterarResp(veicId, retorno) {
   $$(".so-troca", f).forEach((x) => x.classList.toggle("oculto", retorno));
   $("#resp-volta").classList.toggle("oculto", !retorno);
   $("#resp-volta").innerHTML = retorno ? `O veículo volta para <b>👤 ${esc(nomeCond(ant?.condutor_id))}</b>. O retorno fica registrado no histórico.` : "";
-  f.condutor_id.innerHTML = `<option value="">— sem responsável —</option>` +
-    S.condutores.filter((c) => c.ativo).map((c) => `<option value="${c.id}" ${atual?.id === c.id ? "disabled" : ""}>${esc(c.nome)}${atual?.id === c.id ? " (atual)" : ""}</option>`).join("");
-  f.condutor_id.value = ""; f.condutor_id.required = !retorno;
+  f.condutor_id.innerHTML = `<option value="">— selecione —</option><option value="__novo">➕ Cadastrar novo condutor…</option>` +
+    S.condutores.filter((c) => c.ativo).map((c) => `<option value="${c.id}" ${atual?.id === c.id ? "disabled" : ""}>${esc(c.nome)}${atual?.id === c.id ? " (atual)" : ""}</option>`).join("") +
+    `<option value="__nenhum">— deixar sem responsável —</option>`;
+  f.condutor_id.value = condPre && condPre !== atual?.id ? String(condPre) : ""; f.condutor_id.required = !retorno;
+  mostrarNovoCond();
   f.data.value = hojeISO(); f.data.min = ha?.inicio || "";
   f.motivo.placeholder = retorno ? "ex.: voltou das férias, moto saiu da oficina…" : "ex.: férias, oficina, desligamento…";
   $("#resp-msg").textContent = "";
@@ -703,6 +708,14 @@ async function abrirAlterarResp(veicId, retorno) {
     : "<p class='legenda'>Sem histórico ainda.</p>";
   $("#modal-resp").classList.remove("oculto");
 }
+function mostrarNovoCond() {
+  const f = $("#form-resp"), novo = f.condutor_id.value === "__novo" && f.dataset.retorno !== "1";
+  $("#resp-novo").classList.toggle("oculto", !novo);
+  f.novo_nome.required = novo;
+  if (novo) setTimeout(() => f.novo_nome.focus(), 50);
+}
+$("#form-resp select[name=condutor_id]")?.addEventListener("change", mostrarNovoCond);
+
 $("#form-resp")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, msg = $("#resp-msg"), btn = $("#btn-resp-salvar"), retorno = f.dataset.retorno === "1";
@@ -710,32 +723,51 @@ $("#form-resp")?.addEventListener("submit", async (e) => {
   if (!f.senha.value) { msg.textContent = "Digite a sua senha para confirmar."; return; }
   const texto = btn.textContent;
   btn.disabled = true; btn.textContent = "Confirmando…";
+  // novo condutor: cadastra (ou reaproveita se o nome já existir) e já atribui ao veículo
+  let condId = null, criado = null;
+  if (!retorno && f.condutor_id.value === "__novo") {
+    const nome = f.novo_nome.value.trim().replace(/\s+/g, " ");
+    const existe = S.condutores.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+    if (existe) condId = existe.id;
+    else {
+      const { data: nc, error: en } = await sb.from("comb_condutores").insert({ nome, ativo: true }).select().single();
+      if (en) { btn.disabled = false; btn.textContent = texto; msg.textContent = "Erro ao cadastrar o condutor: " + en.message; return; }
+      condId = nc.id; criado = nc.id;
+    }
+  } else if (!retorno && f.condutor_id.value && f.condutor_id.value !== "__nenhum") condId = +f.condutor_id.value;
   const { error } = await sb.rpc("comb_trocar_responsavel", {
-    p_veiculo: +f.veiculo_id.value, p_condutor: retorno ? null : f.condutor_id.value ? +f.condutor_id.value : null,
+    p_veiculo: +f.veiculo_id.value, p_condutor: retorno ? null : condId,
     p_data: f.data.value || null, p_motivo: f.motivo.value, p_senha: f.senha.value,
     p_tipo: retorno ? "retorno" : f.querySelector("input[name=tipo]:checked")?.value || "troca",
   });
   btn.disabled = false; btn.textContent = texto;
-  if (error) { msg.textContent = error.message; return; }
+  if (error) {
+    if (criado) await sb.from("comb_condutores").delete().eq("id", criado); // desfaz o cadastro se a troca não foi aceita
+    msg.textContent = error.message; return;
+  }
   $("#modal-resp").classList.add("oculto");
-  toast(retorno ? "Retorno registrado! 🔙" : "Responsável alterado! 🎉");
+  toast(retorno ? "Retorno registrado! 🔙" : criado ? "Condutor cadastrado e atribuído ao veículo! 🎉" : "Responsável alterado! 🎉");
   await carregarCadastros(); montarSelectsFiltro(); renderCadastros(); renderDash();
 });
 async function salvarCad(tabela, form, reg) {
   const id = form.id.value;
-  const { error } = id ? await sb.from(tabela).update(reg).eq("id", id) : await sb.from(tabela).insert(reg);
-  if (error) return toast("Erro: " + (error.message.includes("duplicate") ? "já existe um cadastro igual." : error.message));
+  const { data, error } = id ? await sb.from(tabela).update(reg).eq("id", id).select().single() : await sb.from(tabela).insert(reg).select().single();
+  if (error) { toast("Erro: " + (error.message.includes("duplicate") ? "já existe um cadastro igual." : error.message)); return null; }
   form.reset(); form.id.value = ""; toast("Salvo!");
   await carregarCadastros(); montarSelectsFiltro(); renderCadastros();
+  return { registro: data, novo: !id };
 }
 function montarSelectsFiltro() { cascataLista(); cascataDash(); }
-$("#form-veic")?.addEventListener("submit", (e) => {
+$("#form-veic")?.addEventListener("submit", async (e) => {
   e.preventDefault(); const f = e.target;
-  salvarCad("comb_veiculos", f, { placa: f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), tipo: f.tipo.value, marca: f.marca.value || null,
+  const r = await salvarCad("comb_veiculos", f, { placa: f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), tipo: f.tipo.value, marca: f.marca.value || null,
     modelo: f.modelo.value || null, setor: f.setor.value || null, combustivel_padrao: f.combustivel_padrao.value || null, ativo: f.ativo.checked });
+  if (r?.novo && r.registro) abrirAlterarResp(r.registro.id, false); // veículo novo → definir o responsável
 });
-$("#form-cond")?.addEventListener("submit", (e) => {
-  e.preventDefault(); const f = e.target; salvarCad("comb_condutores", f, { nome: f.nome.value.trim(), ativo: f.ativo.checked });
+$("#form-cond")?.addEventListener("submit", async (e) => {
+  e.preventDefault(); const f = e.target; const veic = f.veiculo.value;
+  const r = await salvarCad("comb_condutores", f, { nome: f.nome.value.trim().replace(/\s+/g, " "), ativo: f.ativo.checked });
+  if (r?.registro && veic) abrirAlterarResp(+veic, false, r.registro.id); // abre a troca já com o condutor escolhido (pede a senha)
 });
 $("#veic-limpar")?.addEventListener("click", () => { $("#form-veic").reset(); $("#form-veic").id.value = ""; });
 $("#cond-limpar")?.addEventListener("click", () => { $("#form-cond").reset(); $("#form-cond").id.value = ""; });

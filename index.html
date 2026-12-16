@@ -203,9 +203,11 @@
       </div>
       <div class="cartao">
         <h2>👤 Condutores</h2>
+        <p class="legenda">Cadastre o condutor e, se quiser, escolha o veículo: ao salvar abre a confirmação da troca (com a sua senha) e fica registrado no histórico.</p>
         <form id="form-cond" class="linha-form">
           <input name="id" type="hidden">
-          <input name="nome" placeholder="Nome" required>
+          <input name="nome" placeholder="Nome do condutor" required>
+          <select name="veiculo"></select>
           <label class="chk"><input type="checkbox" name="ativo" checked> ativo</label>
           <button class="btn btn-pri">Salvar</button>
           <button type="button" class="btn btn-sec" id="cond-limpar">Limpar</button>
@@ -260,6 +262,9 @@
     </div>
     <div class="grade grade2">
       <label class="so-troca">Novo responsável <select name="condutor_id"></select></label>
+      <label id="resp-novo" class="col3 novo-cond oculto">➕ Nome do novo condutor
+        <input name="novo_nome" placeholder="ex.: João da Silva" autocomplete="off">
+        <small>Ele é cadastrado e já fica como responsável deste veículo.</small></label>
       <label>A partir de <input type="date" name="data" required></label>
       <label class="col3">Motivo <input name="motivo" placeholder="ex.: troca de moto, férias, desligamento…"></label>
       <label class="col3">🔒 Sua senha (confirmação do ADM)
