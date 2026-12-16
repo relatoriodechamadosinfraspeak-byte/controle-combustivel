@@ -629,7 +629,7 @@ function renderAlertas() {
 /* ===================== CADASTROS (ADM) ===================== */
 function renderCadastros() {
   const fv = $("#form-veic");
-  fv.combustivel_padrao.innerHTML = `<option value="">Combustível padrão</option>` + S.combustiveis.map((c) => `<option>${esc(c.nome)}</option>`).join("");
+  fv.combustivel_padrao.innerHTML = `<option value="">— escolha —</option>` + S.combustiveis.map((c) => `<option>${esc(c.nome)}</option>`).join("");
   const vs = [...S.veiculos].sort((a, b) => ORDEM_TIPO(a.tipo) - ORDEM_TIPO(b.tipo) || a.placa.localeCompare(b.placa));
   let html = "", tpAnt = null;
   vs.forEach((v) => {
@@ -647,9 +647,7 @@ function renderCadastros() {
   $("#tabela-veic").innerHTML = `<thead><tr><th>Placa</th><th>Responsável (usuário)</th><th></th><th>Marca</th><th>Modelo</th><th>Setor</th><th>Combustível</th><th>Situação</th><th>Desde</th></tr></thead><tbody>${html}</tbody>`;
   $$("#tabela-veic tr.clicavel").forEach((tr) => tr.addEventListener("click", (e) => {
     if (e.target.closest(".acoes")) return;
-    const v = S.veiculos.find((x) => x.id == tr.dataset.id);
-    ["id", "placa", "tipo", "marca", "modelo", "setor", "combustivel_padrao"].forEach((k) => (fv[k].value = v[k] ?? ""));
-    fv.ativo.checked = v.ativo; fv.placa.focus();
+    abrirVeiculo(S.veiculos.find((x) => x.id == tr.dataset.id));
   }));
   $$("#tabela-veic .btn-alterar").forEach((b) => b.addEventListener("click", () => abrirAlterarResp(+b.dataset.id, false)));
   $$("#tabela-veic .btn-retornar").forEach((b) => b.addEventListener("click", () => abrirAlterarResp(+b.dataset.id, true)));
@@ -667,7 +665,7 @@ function renderCadastros() {
     }).join("") : `<tr><td colspan="9">Nenhuma troca registrada.</td></tr>`) + "</tbody>";
 
   const fc = $("#form-cond");
-  fc.veiculo.innerHTML = `<option value="">Atribuir ao veículo (opcional)</option>` +
+  fc.veiculo.innerHTML = `<option value="">— não atribuir agora —</option>` +
     [...S.veiculos].filter((v) => v.ativo).sort((a, b) => ORDEM_TIPO(a.tipo) - ORDEM_TIPO(b.tipo) || a.placa.localeCompare(b.placa))
       .map((v) => `<option value="${v.id}">${ICONE_TIPO(v.tipo)} ${esc(v.placa)}${respDe(v) ? " · hoje: " + esc(respDe(v).nome) : " · sem responsável"}</option>`).join("");
   $("#tabela-cond").innerHTML = `<thead><tr><th>Nome</th><th>Responsável hoje por</th><th>Situação</th><th class="num">Abastecimentos no ano</th></tr></thead><tbody>` +
@@ -675,7 +673,7 @@ function renderCadastros() {
       <td>${esc(S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => `${ICONE_TIPO(v.tipo)} ${v.placa}`).join(", ") || "—")}</td><td>${c.ativo ? "✅ Ativo" : "⛔ Inativo"}</td>
       <td class="num">${S.dados.filter((d) => d.condutor_id === c.id).length}</td></tr>`).join("") + "</tbody>";
   $$("#tabela-cond tr.clicavel").forEach((tr) => tr.addEventListener("click", () => {
-    const c = S.condutores.find((x) => x.id == tr.dataset.id); fc.id.value = c.id; fc.nome.value = c.nome; fc.ativo.checked = c.ativo; fc.nome.focus();
+    abrirCondutor(S.condutores.find((x) => x.id == tr.dataset.id));
   }));
 }
 
@@ -762,15 +760,31 @@ $("#form-veic")?.addEventListener("submit", async (e) => {
   e.preventDefault(); const f = e.target;
   const r = await salvarCad("comb_veiculos", f, { placa: f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), tipo: f.tipo.value, marca: f.marca.value || null,
     modelo: f.modelo.value || null, setor: f.setor.value || null, combustivel_padrao: f.combustivel_padrao.value || null, ativo: f.ativo.checked });
+  if (r) $("#modal-veic").classList.add("oculto");
   if (r?.novo && r.registro) abrirAlterarResp(r.registro.id, false); // veículo novo → definir o responsável
 });
 $("#form-cond")?.addEventListener("submit", async (e) => {
   e.preventDefault(); const f = e.target; const veic = f.veiculo.value;
   const r = await salvarCad("comb_condutores", f, { nome: f.nome.value.trim().replace(/\s+/g, " "), ativo: f.ativo.checked });
+  if (r) $("#modal-cond").classList.add("oculto");
   if (r?.registro && veic) abrirAlterarResp(+veic, false, r.registro.id); // abre a troca já com o condutor escolhido (pede a senha)
 });
-$("#veic-limpar")?.addEventListener("click", () => { $("#form-veic").reset(); $("#form-veic").id.value = ""; });
-$("#cond-limpar")?.addEventListener("click", () => { $("#form-cond").reset(); $("#form-cond").id.value = ""; });
+/* janelas de novo / editar veículo e condutor */
+function abrirVeiculo(v = null) {
+  const f = $("#form-veic"); f.reset(); f.id.value = "";
+  if (v) { ["id", "placa", "tipo", "marca", "modelo", "setor", "combustivel_padrao"].forEach((k) => (f[k].value = v[k] ?? "")); f.ativo.checked = v.ativo; }
+  $("#veic-titulo").textContent = v ? `✏️ Editar veículo ${v.placa}` : "➕ Novo veículo";
+  $("#veic-dica").classList.toggle("oculto", !!v);
+  $("#modal-veic").classList.remove("oculto"); setTimeout(() => f.placa.focus(), 50);
+}
+function abrirCondutor(c = null) {
+  const f = $("#form-cond"); f.reset(); f.id.value = "";
+  if (c) { f.id.value = c.id; f.nome.value = c.nome; f.ativo.checked = c.ativo; }
+  $("#cond-titulo").textContent = c ? `✏️ Editar condutor ${c.nome}` : "➕ Novo condutor";
+  $("#modal-cond").classList.remove("oculto"); setTimeout(() => f.nome.focus(), 50);
+}
+$("#btn-novo-veic")?.addEventListener("click", () => abrirVeiculo());
+$("#btn-novo-cond")?.addEventListener("click", () => abrirCondutor());
 
 /* ===================== USUÁRIOS (ADM) ===================== */
 async function admUsuarios(body) {

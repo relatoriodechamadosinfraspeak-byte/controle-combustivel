@@ -210,3 +210,9 @@ select option:disabled{color:#B5BCC8}
 
 .novo-cond{background:#FFF4EC;border:2px dashed var(--laranja);border-radius:14px;padding:12px}
 .novo-cond small{color:var(--cinza);font-weight:500}
+
+/* barra de cadastros */
+.barra-cad{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(135deg,#FFF4EC,#F1FAE9)}
+.barra-cad h2{margin-bottom:4px}
+.botoes-cad{display:flex;gap:12px;flex-wrap:wrap}
+.modal-box label small{font-weight:500}

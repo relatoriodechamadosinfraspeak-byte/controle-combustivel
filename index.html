@@ -180,39 +180,30 @@
 
     <!-- ---------- CADASTROS ---------- -->
     <section id="aba-cadastros" class="aba oculto">
+      <div class="cartao barra-cad">
+        <div>
+          <h2>🚗 Cadastros</h2>
+          <p class="legenda">Cadastre veículos e condutores aqui. Para trocar quem está com um veículo, use <b>🔁 Alterar</b> na linha dele (pede a sua senha e fica no histórico).</p>
+        </div>
+        <div class="botoes-cad">
+          <button type="button" id="btn-novo-veic" class="btn btn-laranja btn-grande">➕ Novo veículo</button>
+          <button type="button" id="btn-novo-cond" class="btn btn-verde btn-grande">➕ Novo condutor</button>
+        </div>
+      </div>
       <div class="cartao">
-        <h2>🏍️ Veículos e responsáveis</h2><p class="legenda">Cada veículo tem o seu responsável (usuário). Para trocar, clique em <b>🔁 Alterar</b>: a troca pede a sua senha e fica registrada no histórico.</p>
-        <form id="form-veic" class="linha-form">
-          <input name="id" type="hidden">
-          <input name="placa" placeholder="Placa (TFA5B98)" required maxlength="8">
-          <select name="tipo"><option>Motocicleta</option><option>Pickup</option><option>Automóvel</option><option>Caminhão</option><option>Van</option><option>SUV</option></select>
-          <input name="marca" placeholder="Marca">
-          <input name="modelo" placeholder="Modelo">
-          <input name="setor" placeholder="Setor">
-          <select name="combustivel_padrao"></select>
-          <label class="chk"><input type="checkbox" name="ativo" checked> ativo</label>
-          <button class="btn btn-pri">Salvar</button>
-          <button type="button" class="btn btn-sec" id="veic-limpar">Limpar</button>
-        </form>
+        <h2>🏍️ Veículos e responsáveis</h2>
+        <p class="legenda">Clique numa linha para editar o veículo.</p>
         <div class="tabela-wrap"><table id="tabela-veic" class="tabela"></table></div>
+      </div>
+      <div class="cartao">
+        <h2>👤 Condutores</h2>
+        <p class="legenda">Clique numa linha para editar o nome, ativar/desativar ou atribuir a um veículo.</p>
+        <div class="tabela-wrap"><table id="tabela-cond" class="tabela"></table></div>
       </div>
       <div class="cartao">
         <h2>📜 Histórico de trocas e retornos</h2>
         <p class="legenda">Toda troca de responsável (definitiva ou temporária) e todo retorno ficam registrados aqui, com data, motivo e quem fez.</p>
         <div class="tabela-wrap"><table id="tabela-hist" class="tabela"></table></div>
-      </div>
-      <div class="cartao">
-        <h2>👤 Condutores</h2>
-        <p class="legenda">Cadastre o condutor e, se quiser, escolha o veículo: ao salvar abre a confirmação da troca (com a sua senha) e fica registrado no histórico.</p>
-        <form id="form-cond" class="linha-form">
-          <input name="id" type="hidden">
-          <input name="nome" placeholder="Nome do condutor" required>
-          <select name="veiculo"></select>
-          <label class="chk"><input type="checkbox" name="ativo" checked> ativo</label>
-          <button class="btn btn-pri">Salvar</button>
-          <button type="button" class="btn btn-sec" id="cond-limpar">Limpar</button>
-        </form>
-        <div class="tabela-wrap"><table id="tabela-cond" class="tabela"></table></div>
       </div>
     </section>
 
@@ -278,6 +269,46 @@
     </div>
     <h3>📜 Histórico deste veículo</h3>
     <div id="resp-hist"></div>
+  </form>
+</div>
+
+<!-- ================= NOVO / EDITAR VEÍCULO ================= -->
+<div id="modal-veic" class="modal oculto">
+  <form id="form-veic" class="modal-box medio">
+    <button type="button" class="fechar" data-fechar="modal-veic">✕</button>
+    <h2 id="veic-titulo">➕ Novo veículo</h2>
+    <input name="id" type="hidden">
+    <div class="grade grade2">
+      <label>Placa <input name="placa" placeholder="ex.: TFA5B98" required maxlength="8" autocomplete="off"></label>
+      <label>Tipo <select name="tipo"><option>Motocicleta</option><option>Pickup</option><option>Automóvel</option><option>Caminhão</option><option>Van</option><option>SUV</option></select></label>
+      <label>Marca <input name="marca" placeholder="ex.: Honda"></label>
+      <label>Modelo <input name="modelo" placeholder="ex.: Titan"></label>
+      <label>Setor <input name="setor" placeholder="ex.: Apoio Manutenção"></label>
+      <label>Combustível padrão <select name="combustivel_padrao"></select></label>
+      <label class="chk col3"><input type="checkbox" name="ativo" checked> Veículo ativo</label>
+    </div>
+    <p id="veic-dica" class="legenda">Depois de salvar um veículo novo, abre a tela para definir o responsável (condutor).</p>
+    <div class="botoes">
+      <button type="button" class="btn btn-sec" data-fechar="modal-veic">Cancelar</button>
+      <button class="btn btn-pri btn-grande">💾 Salvar veículo</button>
+    </div>
+  </form>
+</div>
+
+<!-- ================= NOVO / EDITAR CONDUTOR ================= -->
+<div id="modal-cond" class="modal oculto">
+  <form id="form-cond" class="modal-box pequeno">
+    <button type="button" class="fechar" data-fechar="modal-cond">✕</button>
+    <h2 id="cond-titulo">➕ Novo condutor</h2>
+    <input name="id" type="hidden">
+    <label>Nome do condutor <input name="nome" placeholder="ex.: João da Silva" required autocomplete="off"></label>
+    <label>Atribuir ao veículo (opcional) <select name="veiculo"></select>
+      <small class="legenda">Ao salvar, abre a confirmação da troca com a sua senha.</small></label>
+    <label class="chk"><input type="checkbox" name="ativo" checked> Condutor ativo</label>
+    <div class="botoes">
+      <button type="button" class="btn btn-sec" data-fechar="modal-cond">Cancelar</button>
+      <button class="btn btn-pri btn-grande">💾 Salvar condutor</button>
+    </div>
   </form>
 </div>
 
