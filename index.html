@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de Combustível</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛽</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<section id="tela-login" class="login-wrap">
+  <form id="form-login" class="login-box" autocomplete="on">
+    <div class="logo">⛽</div>
+    <h1>Controle de Combustível</h1>
+    <label>Usuário
+      <input id="login-usuario" placeholder="ex.: marcelo.melo" autocomplete="username" required>
+    </label>
+    <label>Senha
+      <span class="senha-wrap">
+        <input id="login-senha" type="password" autocomplete="current-password" required>
+        <button type="button" class="olho" data-alvo="login-senha" title="Mostrar senha">👁</button>
+      </span>
+    </label>
+    <button class="btn btn-pri btn-grande" type="submit">Entrar</button>
+    <p id="login-msg" class="msg-erro"></p>
+  </form>
+</section>
+
+<!-- ================= TROCA DE SENHA ================= -->
+<div id="modal-senha" class="modal oculto">
+  <form id="form-senha" class="modal-box pequeno">
+    <h2>Crie sua senha</h2>
+    <p>No primeiro acesso é preciso trocar a senha provisória.</p>
+    <label>Nova senha (mín. 6 caracteres)
+      <span class="senha-wrap"><input id="nova-senha" type="password" minlength="6" required>
+      <button type="button" class="olho" data-alvo="nova-senha">👁</button></span>
+    </label>
+    <label>Repita a nova senha
+      <span class="senha-wrap"><input id="nova-senha2" type="password" minlength="6" required>
+      <button type="button" class="olho" data-alvo="nova-senha2">👁</button></span>
+    </label>
+    <button class="btn btn-pri" type="submit">Salvar senha</button>
+    <p id="senha-msg" class="msg-erro"></p>
+  </form>
+</div>
+
+<!-- ================= SISTEMA ================= -->
+<div id="app" class="oculto">
+  <header class="topo">
+    <div class="marca">⛽ Controle de Combustível</div>
+    <nav id="menu">
+      <button data-aba="lancar" class="so-lanca">➕ Lançar</button>
+      <button data-aba="lista">📋 Abastecimentos</button>
+      <button data-aba="dash">📊 Dashboard</button>
+      <button data-aba="alertas">⚠️ Alertas <span id="qtd-alertas" class="bolinha"></span></button>
+      <button data-aba="cadastros" class="so-adm">🚗 Cadastros</button>
+      <button data-aba="usuarios" class="so-adm">👤 Usuários</button>
+    </nav>
+    <div class="quem"><span id="quem-nome"></span> <small id="quem-papel"></small>
+      <button id="btn-sair" class="btn btn-sec btn-peq">Sair</button></div>
+  </header>
+
+  <main>
+    <!-- ---------- LANÇAR ---------- -->
+    <section id="aba-lancar" class="aba">
+      <div id="passo-envio" class="cartao">
+        <h2>Novo abastecimento</h2>
+        <p>Tire uma foto ou escolha o arquivo do comprovante. O sistema lê os dados e mostra para você conferir antes de salvar.</p>
+        <label class="area-envio" id="area-envio">
+          <input type="file" id="arquivo" accept="image/*,application/pdf" hidden>
+          <span class="icone">📷</span>
+          <strong>Tirar foto / escolher comprovante</strong>
+          <small>Foto (JPG, PNG) ou PDF</small>
+        </label>
+        <div class="centro"><button id="btn-manual" class="btn btn-sec">Lançar sem comprovante</button></div>
+        <div id="lendo" class="lendo oculto"><div class="girando"></div> Lendo o comprovante…</div>
+        <p id="envio-msg" class="msg-erro"></p>
+      </div>
+
+      <div id="passo-revisao" class="revisao oculto">
+        <div class="cartao comp-lado">
+          <h3>Comprovante</h3>
+          <div id="comp-preview" class="comp-preview"></div>
+          <button id="btn-trocar-arq" class="btn btn-sec btn-peq">Trocar arquivo</button>
+        </div>
+        <form id="form-abast" class="cartao">
+          <h2 id="titulo-revisao">Confira o que foi identificado</h2>
+          <p class="legenda"><span class="tag tag-ok">lido</span> identificado no comprovante
+            <span class="tag tag-conf">conferir</span> leitura duvidosa ou não encontrada</p>
+          <div class="grade">
+            <label data-campo="data">Data <i></i><input type="date" name="data" required></label>
+            <label data-campo="placa" class="col2">Veículo <i></i>
+              <select name="veiculo_id" required></select><small class="dica"></small></label>
+            <label data-campo="condutor">Condutor <i></i>
+              <select name="condutor_id"></select><small class="dica"></small></label>
+            <label data-campo="combustivel">Combustível <i></i><select name="combustivel" required></select></label>
+            <label data-campo="km">Km (odômetro) <i></i><input type="number" name="km" step="1" min="0" inputmode="numeric"></label>
+            <label data-campo="litros">Litros <i></i><input type="number" name="litros" step="0.001" min="0.001" inputmode="decimal" required></label>
+            <label data-campo="valor_total">Valor total (R$) <i></i><input type="number" name="valor_total" step="0.01" min="0" inputmode="decimal" required></label>
+            <label>Preço por litro (calculado)<input type="text" name="preco_calc" readonly tabindex="-1"></label>
+            <label data-campo="posto">Posto <i></i><input name="posto"></label>
+            <label data-campo="requisicao">Nº requisição / cupom <i></i><input name="requisicao"></label>
+            <label class="col3">Observação<input name="obs"></label>
+          </div>
+          <div id="avisos" class="avisos"></div>
+          <div class="botoes">
+            <button type="button" id="btn-cancelar" class="btn btn-sec">Cancelar</button>
+            <button type="submit" id="btn-salvar" class="btn btn-pri btn-grande">✔ Salvar</button>
+          </div>
+          <p id="salvar-msg" class="msg-erro"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- ---------- LISTA ---------- -->
+    <section id="aba-lista" class="aba oculto">
+      <div class="cartao">
+        <div class="filtros">
+          <label>Ano <select id="f-ano"></select></label>
+          <label>Mês <select id="f-mes"></select></label>
+          <label>Veículo <select id="f-veic"></select></label>
+          <label>Condutor <select id="f-cond"></select></label>
+          <label>Combustível <select id="f-comb"></select></label>
+          <button id="btn-csv" class="btn btn-sec">⬇ Exportar Excel (CSV)</button>
+        </div>
+        <div id="lista-resumo" class="resumo"></div>
+        <div class="tabela-wrap"><table id="tabela-lista" class="tabela"></table></div>
+      </div>
+    </section>
+
+    <!-- ---------- DASHBOARD ---------- -->
+    <section id="aba-dash" class="aba oculto">
+      <div class="filtros cartao">
+        <label>Ano <select id="d-ano"></select></label>
+        <label>Mês <select id="d-mes"></select></label>
+        <label>Tipo <select id="d-tipo"><option value="">Todos</option><option>Motocicleta</option><option>Pickup</option></select></label>
+      </div>
+      <div id="kpis" class="kpis"></div>
+      <div class="graficos">
+        <div class="cartao"><h3>Gasto por mês (R$)</h3><canvas id="g-mes"></canvas></div>
+        <div class="cartao"><h3>Litros por mês</h3><canvas id="g-litros"></canvas></div>
+        <div class="cartao"><h3>Gasto por veículo (R$)</h3><canvas id="g-veic"></canvas></div>
+        <div class="cartao"><h3>Gasto por combustível</h3><canvas id="g-comb"></canvas></div>
+      </div>
+      <div class="cartao"><h3>Desempenho por veículo</h3>
+        <div class="tabela-wrap"><table id="tabela-desemp" class="tabela"></table></div>
+        <p class="legenda">km/L e R$/km consideram só os abastecimentos com km informado. Abaixo da média do tipo em mais de 20% fica destacado.</p>
+      </div>
+    </section>
+
+    <!-- ---------- ALERTAS ---------- -->
+    <section id="aba-alertas" class="aba oculto">
+      <div class="cartao"><h2>Alertas para conferir</h2>
+        <p class="legenda">Km que voltou, km sem informação, salto grande de km, preço fora da faixa e possíveis lançamentos repetidos.</p>
+        <div class="tabela-wrap"><table id="tabela-alertas" class="tabela"></table></div>
+      </div>
+    </section>
+
+    <!-- ---------- CADASTROS ---------- -->
+    <section id="aba-cadastros" class="aba oculto">
+      <div class="cartao">
+        <h2>Veículos</h2>
+        <form id="form-veic" class="linha-form">
+          <input name="id" type="hidden">
+          <input name="placa" placeholder="Placa (TFA5B98)" required maxlength="8">
+          <select name="tipo"><option>Motocicleta</option><option>Pickup</option><option>Automóvel</option><option>Caminhão</option><option>Van</option><option>SUV</option></select>
+          <input name="marca" placeholder="Marca">
+          <input name="modelo" placeholder="Modelo">
+          <input name="setor" placeholder="Setor">
+          <select name="combustivel_padrao"></select>
+          <label class="chk"><input type="checkbox" name="ativo" checked> ativo</label>
+          <button class="btn btn-pri">Salvar</button>
+          <button type="button" class="btn btn-sec" id="veic-limpar">Limpar</button>
+        </form>
+        <div class="tabela-wrap"><table id="tabela-veic" class="tabela"></table></div>
+      </div>
+      <div class="cartao">
+        <h2>Condutores</h2>
+        <form id="form-cond" class="linha-form">
+          <input name="id" type="hidden">
+          <input name="nome" placeholder="Nome" required>
+          <label class="chk"><input type="checkbox" name="ativo" checked> ativo</label>
+          <button class="btn btn-pri">Salvar</button>
+          <button type="button" class="btn btn-sec" id="cond-limpar">Limpar</button>
+        </form>
+        <div class="tabela-wrap"><table id="tabela-cond" class="tabela"></table></div>
+      </div>
+    </section>
+
+    <!-- ---------- USUÁRIOS ---------- -->
+    <section id="aba-usuarios" class="aba oculto">
+      <div class="cartao">
+        <h2>Usuários</h2>
+        <form id="form-usu" class="linha-form">
+          <input name="usuario" placeholder="usuário (nome.sobrenome)" required>
+          <input name="nome" placeholder="Nome completo" required>
+          <select name="papel">
+            <option value="lancador">Lançador (lança e consulta)</option>
+            <option value="visualizacao">Visualização (só consulta)</option>
+            <option value="adm">ADM (acesso total)</option>
+          </select>
+          <button class="btn btn-pri">Criar (senha 123456)</button>
+        </form>
+        <p id="usu-msg" class="msg-ok"></p>
+        <div class="tabela-wrap"><table id="tabela-usu" class="tabela"></table></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= DETALHE DO ABASTECIMENTO ================= -->
+<div id="modal-detalhe" class="modal oculto">
+  <div class="modal-box">
+    <button class="fechar" data-fechar="modal-detalhe">✕</button>
+    <div id="detalhe-corpo"></div>
+  </div>
+</div>
+
+<div id="aviso-flutuante" class="toast oculto"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
