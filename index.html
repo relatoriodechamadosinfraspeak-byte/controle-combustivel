@@ -132,6 +132,7 @@
             <option value="veic">Tipo › Veículo</option>
             <option value="">Sem agrupar (por data)</option>
           </select></label>
+          <button type="button" id="f-limpar" class="btn btn-sec">🧹 Limpar filtros</button>
           <button id="btn-csv" class="btn btn-sec">⬇ Exportar Excel (CSV)</button>
         </div>
         <div id="lista-resumo" class="resumo"></div>
@@ -144,8 +145,10 @@
       <div class="filtros cartao">
         <label>Ano <select id="d-ano"></select></label>
         <label>Mês <select id="d-mes"></select></label>
-        <label>Tipo <select id="d-tipo"><option value="">Todos</option><option>Motocicleta</option><option>Pickup</option></select></label>
+        <label>Tipo <select id="d-tipo"></select></label>
+        <label>Veículo <select id="d-veic"></select></label>
         <label>Condutor (usuário do veículo) <select id="d-cond"></select></label>
+        <button type="button" id="d-limpar" class="btn btn-sec">🧹 Limpar filtros</button>
       </div>
       <div id="kpis" class="kpis"></div>
       <div class="graficos g3">

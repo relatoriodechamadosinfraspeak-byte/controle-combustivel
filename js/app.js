@@ -106,6 +106,7 @@ async function carregarDados() {
   const ano = S.ano || new Date().getFullYear();
   S.dados = await buscarTudo(() => sb.from("comb_v_abastecimentos").select("*")
     .gte("data", `${ano}-01-01`).lte("data", `${ano}-12-31`).order("data", { ascending: false }).order("criado_em", { ascending: false }));
+  cascataLista(); cascataDash();
   atualizarTudo();
 }
 function atualizarTudo() { renderLista(); renderDash(); renderAlertas(); if (S.perfil.papel === "adm") { renderCadastros(); renderUsuarios(); } }
@@ -127,18 +128,60 @@ function montarFiltros() {
   const anoAtual = new Date().getFullYear(); S.ano = anoAtual;
   const anos = []; for (let a = anoAtual; a >= 2026; a--) anos.push([a, a]);
   ["#f-ano", "#d-ano"].forEach((s) => opcoes($(s), anos, null));
-  ["#f-mes", "#d-mes"].forEach((s) => opcoes($(s), MESES.map((m, i) => [i + 1, m])));
-  opcoes($("#f-veic"), S.veiculos.map((v) => [v.id, `${v.placa} – ${v.tipo}`]));
-  opcoes($("#f-cond"), S.condutores.map((c) => [c.id, c.nome]));
-  opcoes($("#f-comb"), S.combustiveis.map((c) => [c.nome, c.nome]));
   ["#f-ano", "#d-ano"].forEach((s) => $(s).addEventListener("change", async (e) => {
     S.ano = +e.target.value; $("#f-ano").value = S.ano; $("#d-ano").value = S.ano; await carregarDados();
   }));
-  ["#f-mes", "#f-veic", "#f-cond", "#f-comb", "#f-agrupar"].forEach((s) => $(s).addEventListener("change", renderLista));
-  opcoes($("#d-cond"), S.condutores.map((c) => [c.id, c.nome]));
-  ["#d-mes", "#d-tipo", "#d-cond"].forEach((s) => $(s).addEventListener("change", renderDash));
+  ["#f-mes", "#f-veic", "#f-cond", "#f-comb"].forEach((s) => $(s).addEventListener("change", () => { cascataLista(); renderLista(); }));
+  $("#f-agrupar").addEventListener("change", renderLista);
+  ["#d-mes", "#d-tipo", "#d-veic", "#d-cond"].forEach((s) => $(s).addEventListener("change", () => { cascataDash(); renderDash(); }));
+  $("#f-limpar").addEventListener("click", () => { ["#f-mes", "#f-veic", "#f-cond", "#f-comb"].forEach((s) => ($(s).value = "")); cascataLista(); renderLista(); });
+  $("#d-limpar").addEventListener("click", () => { ["#d-mes", "#d-tipo", "#d-veic", "#d-cond"].forEach((s) => ($(s).value = "")); cascataDash(); renderDash(); });
+  cascataLista(); cascataDash();
 }
+
+/* ---------- FILTROS INTELIGENTES ----------
+   Cada lista mostra só o que existe com os outros filtros escolhidos, com a quantidade de abastecimentos.
+   Ex.: escolheu o veículo → Condutor mostra só quem usou/está com ele; escolheu o condutor → Veículo mostra só os que ele usou. */
+const CAMPOS = {
+  mes:  { chave: (d) => d.mes, todas: () => MESES.map((_, i) => i + 1), rotulo: (v) => MESES[v - 1], meses: true },
+  tipo: { chave: (d) => d.tipo, todas: () => [...new Set(S.veiculos.map((v) => v.tipo))].sort((a, b) => ORDEM_TIPO(a) - ORDEM_TIPO(b)), rotulo: (v) => `${ICONE_TIPO(v)} ${v}` },
+  veic: { chave: (d) => d.veiculo_id, todas: () => [...S.veiculos].sort((a, b) => ORDEM_TIPO(a.tipo) - ORDEM_TIPO(b.tipo) || a.placa.localeCompare(b.placa)).map((v) => v.id),
+          rotulo: (id) => { const v = S.veiculos.find((x) => x.id == id); return v ? `${ICONE_TIPO(v.tipo)} ${v.placa}${respDe(v) ? " · " + respDe(v).nome : ""}` : id; } },
+  cond: { chave: (d) => d.condutor_id, todas: () => S.condutores.map((c) => c.id), rotulo: (id) => S.condutores.find((c) => c.id == id)?.nome || id },
+  comb: { chave: (d) => d.combustivel, todas: () => S.combustiveis.map((c) => c.nome), rotulo: (v) => v },
+};
+function cascata(mapa) { // mapa: { campo: elementoSelect }
+  const nomes = Object.keys(mapa);
+  const atual = Object.fromEntries(nomes.map((n) => [n, mapa[n].value]));
+  const vId = +atual.veic || null, v = vId ? S.veiculos.find((x) => x.id === vId) : null;
+  nomes.forEach((n) => {
+    const cfg = CAMPOS[n], sel = mapa[n];
+    const sub = S.dados.filter((d) => nomes.every((o) => o === n || !atual[o] || String(CAMPOS[o].chave(d)) === atual[o]));
+    const cont = new Map(); sub.forEach((d) => { const k = String(cfg.chave(d)); cont.set(k, (cont.get(k) || 0) + 1); });
+    // condutores que já foram responsáveis pelo veículo escolhido aparecem mesmo sem abastecimento
+    const extras = new Set();
+    if (n === "cond" && v) {
+      (S.hist || []).filter((h) => h.veiculo_id === vId && h.condutor_id).forEach((h) => extras.add(String(h.condutor_id)));
+      if (v.condutor_id) extras.add(String(v.condutor_id));
+    }
+    let html = `<option value="">Todos (${sub.length})</option>`;
+    cfg.todas().forEach((val) => {
+      const k = String(val), q = cont.get(k) || 0, escolhido = atual[n] === k;
+      if (!q && !escolhido && !extras.has(k) && !cfg.meses) return;           // esconde o que não existe
+      let txt = `${cfg.rotulo(val)} (${q})`;
+      if (n === "cond" && v && +k === v.condutor_id) txt += " ⭐ responsável atual";
+      else if (n === "cond" && extras.has(k) && !q) txt += " · já foi responsável";
+      html += `<option value="${esc(k)}" ${!q && !escolhido && cfg.meses ? "disabled" : ""}>${esc(txt)}</option>`;
+    });
+    sel.innerHTML = html;
+    sel.value = atual[n];
+    sel.classList.toggle("filtro-ativo", !!atual[n]);
+  });
+}
+const cascataLista = () => cascata({ mes: $("#f-mes"), veic: $("#f-veic"), cond: $("#f-cond"), comb: $("#f-comb") });
+const cascataDash = () => cascata({ mes: $("#d-mes"), tipo: $("#d-tipo"), veic: $("#d-veic"), cond: $("#d-cond") });
 function filtrados() {
+
   const m = $("#f-mes").value, v = $("#f-veic").value, c = $("#f-cond").value, k = $("#f-comb").value;
   return S.dados.filter((d) => (!m || d.mes == m) && (!v || d.veiculo_id == v) && (!c || d.condutor_id == c) && (!k || d.combustivel === k));
 }
@@ -491,8 +534,8 @@ function agrupar(ds, chave) {
 }
 function renderDash() {
   if (!$("#d-ano").value) return;
-  const mes = $("#d-mes").value, tipo = $("#d-tipo").value, condF = $("#d-cond").value;
-  const base = S.dados.filter((d) => (!tipo || d.tipo === tipo) && (!condF || d.condutor_id == condF));
+  const mes = $("#d-mes").value, tipo = $("#d-tipo").value, condF = $("#d-cond").value, veicF = $("#d-veic").value;
+  const base = S.dados.filter((d) => (!tipo || d.tipo === tipo) && (!condF || d.condutor_id == condF) && (!veicF || d.veiculo_id == veicF));
   const ds = base.filter((d) => !mes || d.mes == mes);
   const t = agrupar(ds, () => "t").get("t") || { valor: 0, litros: 0, n: 0, kmR: 0, litrosKm: 0, valorKm: 0 };
   const kpi = (ic, r, v) => `<div class="kpi"><span class="kpi-ic">${ic}</span><span>${r}</span><strong>${v}</strong></div>`;
@@ -503,11 +546,11 @@ function renderDash() {
   const pm = agrupar(base, (d) => d.mes);
   const meses = MESES.map((m) => m.slice(0, 3));
   grafico("g-mes", "bar", meses, [{ label: "R$", data: MESES.map((_, i) => +(pm.get(i + 1)?.valor || 0).toFixed(2)),
-    backgroundColor: MESES.map((_, i) => (mes && i + 1 != mes ? "#c9d6ea" : CORES[i % CORES.length])), borderRadius: 8 }]);
+    backgroundColor: MESES.map((_, i) => (mes && i + 1 != mes ? "#c9d6ea" : CORES[i % CORES.length])), borderRadius: 8, maxBarThickness: 48 }]);
   grafico("g-litros", "line", meses, [{ label: "Litros", data: MESES.map((_, i) => (pm.get(i + 1) ? +pm.get(i + 1).litros.toFixed(1) : null)),
     borderColor: "#7DC243", backgroundColor: "rgba(125,194,67,.25)", fill: true, tension: .35, pointRadius: 5, pointBackgroundColor: "#F26B21" }]);
   const pv = [...agrupar(ds, (d) => d.placa).entries()].sort((a, b) => b[1].valor - a[1].valor);
-  grafico("g-veic", "bar", pv.map((x) => x[0]), [{ label: "R$", data: pv.map((x) => +x[1].valor.toFixed(2)), backgroundColor: pv.map((_, i) => CORES[i % CORES.length]), borderRadius: 6 }],
+  grafico("g-veic", "bar", pv.map((x) => x[0]), [{ label: "R$", data: pv.map((x) => +x[1].valor.toFixed(2)), backgroundColor: pv.map((_, i) => CORES[i % CORES.length]), borderRadius: 6, maxBarThickness: 28 }],
     { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
 
   // condutor separado dentro de cada Tipo (Motocicleta / Pickup)
@@ -516,7 +559,7 @@ function renderDash() {
     .sort((x, y) => ORDEM_TIPO(x.tp) - ORDEM_TIPO(y.tp) || y.a.valor - x.a.valor);
   const corTipo = { Motocicleta: "#F26B21", Pickup: "#1E5AA8" };
   grafico("g-cond", "bar", ptc.map((x) => `${ICONE_TIPO(x.tp)} ${x.nome}`), [{ label: "R$", data: ptc.map((x) => +x.a.valor.toFixed(2)),
-    backgroundColor: ptc.map((x) => corTipo[x.tp] || "#7B4FD6"), borderRadius: 6 }],
+    backgroundColor: ptc.map((x) => corTipo[x.tp] || "#7B4FD6"), borderRadius: 6, maxBarThickness: 28 }],
     { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
   const pc = [...agrupar(ds, (d) => d.combustivel).entries()];
   grafico("g-comb", "doughnut", pc.map((x) => x[0]), [{ data: pc.map((x) => +x[1].valor.toFixed(2)), backgroundColor: ["#1E5AA8", "#7DC243", "#F26B21", "#7B4FD6"], borderWidth: 3 }]);
@@ -676,7 +719,7 @@ $("#form-resp")?.addEventListener("submit", async (e) => {
   if (error) { msg.textContent = error.message; return; }
   $("#modal-resp").classList.add("oculto");
   toast(retorno ? "Retorno registrado! 🔙" : "Responsável alterado! 🎉");
-  await carregarCadastros(); renderCadastros(); renderDash();
+  await carregarCadastros(); montarSelectsFiltro(); renderCadastros(); renderDash();
 });
 async function salvarCad(tabela, form, reg) {
   const id = form.id.value;
@@ -685,11 +728,7 @@ async function salvarCad(tabela, form, reg) {
   form.reset(); form.id.value = ""; toast("Salvo!");
   await carregarCadastros(); montarSelectsFiltro(); renderCadastros();
 }
-function montarSelectsFiltro() {
-  opcoes($("#f-veic"), S.veiculos.map((v) => [v.id, `${v.placa} – ${v.tipo}`]));
-  opcoes($("#f-cond"), S.condutores.map((c) => [c.id, c.nome]));
-  opcoes($("#d-cond"), S.condutores.map((c) => [c.id, c.nome]));
-}
+function montarSelectsFiltro() { cascataLista(); cascataDash(); }
 $("#form-veic")?.addEventListener("submit", (e) => {
   e.preventDefault(); const f = e.target;
   salvarCad("comb_veiculos", f, { placa: f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), tipo: f.tipo.value, marca: f.marca.value || null,

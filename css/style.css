@@ -203,3 +203,7 @@ td.acoes{display:flex;gap:6px}
 .tabela tr.mov-temporaria td{background:#FFFBEA}
 .tabela tr.mov-retorno td{background:#EEFAF1}
 @media (max-width:560px){ .tipo-troca{grid-template-columns:1fr} }
+
+/* filtros inteligentes */
+select.filtro-ativo{border-color:var(--laranja);background:#FFF4EC;font-weight:700}
+select option:disabled{color:#B5BCC8}
