@@ -60,6 +60,7 @@ async function iniciar() {
   if (perfil.papel !== "adm") $$(".so-adm").forEach((x) => x.remove());
   if (perfil.papel === "visualizacao") $$(".so-lanca").forEach((x) => x.remove());
   if (perfil.trocar_senha) $("#modal-senha").classList.remove("oculto");
+  if (perfil.papel === "adm") { const { data: nu } = await sb.rpc("comb_nomes_usuarios"); S.nomesUsu = Object.fromEntries((nu || []).map((u) => [u.id, u.nome])); }
   await carregarCadastros();
   montarFiltros();
   await carregarDados();
@@ -74,7 +75,24 @@ async function carregarCadastros() {
     sb.from("comb_combustiveis").select("*").order("id"),
   ]);
   S.veiculos = v.data || []; S.condutores = c.data || []; S.combustiveis = k.data || [];
+  const { data: h } = await sb.from("comb_veiculo_responsaveis").select("*").order("inicio").order("id");
+  S.hist = h || [];
 }
+// responsável do veículo NA DATA do abastecimento (usa o histórico de trocas e retornos)
+function respNaData(veic, data) {
+  if (!veic) return null;
+  const hs = (S.hist || []).filter((h) => h.veiculo_id === veic.id);
+  if (!hs.length || !data) return respDe(veic);
+  const vale = hs.filter((h) => h.inicio <= data && (!h.fim || data < h.fim));
+  const h = vale.length ? vale[vale.length - 1] : hs[0]; // antes do 1º registro: 1º responsável conhecido
+  return S.condutores.find((c) => c.id === h.condutor_id) || null;
+}
+const histAtual = (veicId) => { const hs = (S.hist || []).filter((h) => h.veiculo_id === veicId && !h.fim); return hs[hs.length - 1] || null; };
+const histAnterior = (veicId) => { const hs = (S.hist || []).filter((h) => h.veiculo_id === veicId); return hs.length > 1 ? hs[hs.length - 2] : null; };
+const nomeCond = (id) => S.condutores.find((c) => c.id === id)?.nome || "sem responsável";
+const ORDEM_TIPO = (t) => ({ Motocicleta: 1, Pickup: 2 }[t] || 3);
+const ICONE_TIPO = (t) => (t === "Motocicleta" ? "🏍️" : t === "Pickup" ? "🛻" : "🚗");
+const TIPOS_TROCA = { inicial: "📋 Cadastro inicial", troca: "🔁 Troca definitiva", temporaria: "⏳ Troca temporária", retorno: "🔙 Retorno" };
 async function buscarTudo(q) { // passa do limite de 1000 linhas por consulta
   const out = []; const passo = 1000;
   for (let i = 0; ; i += passo) {
@@ -116,7 +134,7 @@ function montarFiltros() {
   ["#f-ano", "#d-ano"].forEach((s) => $(s).addEventListener("change", async (e) => {
     S.ano = +e.target.value; $("#f-ano").value = S.ano; $("#d-ano").value = S.ano; await carregarDados();
   }));
-  ["#f-mes", "#f-veic", "#f-cond", "#f-comb"].forEach((s) => $(s).addEventListener("change", renderLista));
+  ["#f-mes", "#f-veic", "#f-cond", "#f-comb", "#f-agrupar"].forEach((s) => $(s).addEventListener("change", renderLista));
   opcoes($("#d-cond"), S.condutores.map((c) => [c.id, c.nome]));
   ["#d-mes", "#d-tipo", "#d-cond"].forEach((s) => $(s).addEventListener("change", renderDash));
 }
@@ -227,16 +245,17 @@ function abrirRevisao(lido, manual, registro = null) {
   }
   // condutor
   const condLido = S.condutores.find((c) => c.nome === lido.condutor);
-  const resp = respDe(veic);
+  const resp = respNaData(veic, f.data.value);
+  f.dataset.condManual = "";
   const cond = r.condutor_id ? S.condutores.find((c) => c.id == r.condutor_id) : condLido || resp;
   f.condutor_id.value = cond ? cond.id : "";
   if (!registro) {
     const lc = $(`label[data-campo="condutor"]`, f), dica = $(".dica", lc);
     if (lido.condutor_lido || lido.condutor) {
       marcar("condutor", !!condLido);
-      if (!condLido) dica.textContent = `Nome lido: ${lido.condutor_lido || lido.condutor} (não cadastrado)` + (resp ? ` · responsável da ${veic.placa}: ${resp.nome}` : "");
+      if (!condLido) dica.textContent = `Nome lido: ${lido.condutor_lido || lido.condutor} (não cadastrado)` + (resp ? ` · com a ${veic.placa} nessa data: ${resp.nome}` : "");
     } else if (resp) {
-      $("i", lc).innerHTML = `<span class="tag tag-resp">responsável do veículo</span>`;
+      $("i", lc).innerHTML = `<span class="tag tag-resp">com o veículo nessa data</span>`;
     }
   }
   // combustível
@@ -265,12 +284,13 @@ $("#form-abast").addEventListener("input", (e) => {
 });
 $("#form-abast").addEventListener("change", (e) => {
   const f = e.currentTarget;
-  if (e.target.name === "veiculo_id" && !S.editando) {
-    const resp = respDe(S.veiculos.find((v) => v.id == f.veiculo_id.value));
+  if (e.target.name === "condutor_id") f.dataset.condManual = "1";
+  if ((e.target.name === "veiculo_id" || e.target.name === "data") && !S.editando && f.dataset.condManual !== "1") {
+    const resp = respNaData(S.veiculos.find((v) => v.id == f.veiculo_id.value), f.data.value);
     if (resp) {
       f.condutor_id.value = resp.id;
       const lc = $(`label[data-campo="condutor"]`, f); lc.classList.remove("conferir", "lido");
-      $("i", lc).innerHTML = `<span class="tag tag-resp">responsável do veículo</span>`;
+      $("i", lc).innerHTML = `<span class="tag tag-resp">com o veículo nessa data</span>`;
     }
   }
   conferir();
@@ -291,9 +311,9 @@ async function conferir() {
   if (veic && veic.combustivel_padrao && comb && veic.combustivel_padrao !== comb.nome)
     av.push(["medio", `Esse veículo normalmente usa ${veic.combustivel_padrao}.`]);
   if (km == null) av.push(["medio", "Sem km: o abastecimento entra no gasto, mas não no cálculo de km/L."]);
-  const resp = respDe(veic);
+  const resp = respNaData(veic, f.data.value);
   if (resp && f.condutor_id.value && +f.condutor_id.value !== resp.id)
-    av.push(["medio", `O responsável atual da ${veic.placa} é ${resp.nome}. Confira se foi outra pessoa que abasteceu.`]);
+    av.push(["medio", `Em ${dataBR(f.data.value)} a ${veic.placa} estava com ${resp.nome}. Confira se foi outra pessoa que abasteceu.`]);
   if (veic && !resp && veic.tipo === "Motocicleta") av.push(["medio", `A moto ${veic.placa} está sem responsável no cadastro.`]);
 
   if (veic && f.data.value) {
@@ -367,16 +387,36 @@ $("#form-abast").addEventListener("submit", async (e) => {
 /* ===================== LISTA ===================== */
 function renderLista() {
   const ds = filtrados();
-  const tot = ds.reduce((a, d) => ({ v: a.v + +d.valor_total, l: a.l + +d.litros, k: a.k + (+d.km_rodado || 0) }), { v: 0, l: 0, k: 0 });
+  const soma = (xs) => xs.reduce((a, d) => ({ v: a.v + +d.valor_total, l: a.l + +d.litros, k: a.k + (+d.km_rodado || 0), n: a.n + 1 }), { v: 0, l: 0, k: 0, n: 0 });
+  const tot = soma(ds);
   $("#lista-resumo").textContent = `${ds.length} abastecimentos · ${brl(tot.v)} · ${num(tot.l, 1)} L · ${num(tot.k)} km`;
-  $("#tabela-lista").innerHTML = `<thead><tr><th>Data</th><th>Placa</th><th>Tipo</th><th>Condutor</th><th>Combustível</th>
-    <th class="num">Litros</th><th class="num">Valor</th><th class="num">R$/L</th><th class="num">Km</th><th class="num">Km rodado</th>
-    <th class="num">Km/L</th><th>Comprov.</th></tr></thead><tbody>` +
-    ds.map((d) => `<tr class="clicavel" data-id="${d.id}"><td>${dataBR(d.data)}</td><td>${esc(d.placa)}</td><td>${esc(d.tipo)}</td>
+  const linha = (d) => `<tr class="clicavel" data-id="${d.id}"><td>${dataBR(d.data)}</td><td><b>${esc(d.placa)}</b></td><td>${ICONE_TIPO(d.tipo)} ${esc(d.tipo)}</td>
       <td>${esc(d.condutor || "—")}</td><td>${esc(d.combustivel)}</td><td class="num">${num(d.litros, 2)}</td>
       <td class="num">${brl(d.valor_total)}</td><td class="num">${num(d.preco_litro, 2)}</td><td class="num">${num(d.km)}</td>
       <td class="num">${num(d.km_rodado)}</td><td class="num">${d.km_rodado ? num(d.km_rodado / d.litros, 1) : "—"}</td>
-      <td>${d.comprovante_path ? "📎" : ""}</td></tr>`).join("") + "</tbody>";
+      <td>${d.comprovante_path ? "📎" : ""}</td></tr>`;
+  const cab = (cls, titulo, xs) => { const t = soma(xs); return `<tr class="${cls}"><td colspan="5">${titulo}</td><td class="num">${num(t.l, 1)}</td><td class="num">${brl(t.v)}</td>
+      <td></td><td></td><td class="num">${num(t.k)}</td><td colspan="2">${t.n} abast.</td></tr>`; };
+  const modo = $("#f-agrupar").value;
+  let corpo = "";
+  if (!modo) corpo = ds.map(linha).join("");
+  else {
+    const tipos = [...new Set(ds.map((d) => d.tipo))].sort((a, b) => ORDEM_TIPO(a) - ORDEM_TIPO(b));
+    tipos.forEach((tp) => {
+      const xt = ds.filter((d) => d.tipo === tp);
+      corpo += cab("grupo1", `${ICONE_TIPO(tp)} ${esc(tp)}`, xt);
+      const chave = modo === "veic" ? (d) => d.placa : quemUsou;
+      const grupos = [...new Set(xt.map(chave))].sort((a, b) => soma(xt.filter((d) => chave(d) === b)).v - soma(xt.filter((d) => chave(d) === a)).v);
+      grupos.forEach((g) => {
+        const xg = xt.filter((d) => chave(d) === g);
+        const extra = modo === "veic" ? "" : ` <small>(${[...new Set(xg.map((d) => d.placa))].join(", ")})</small>`;
+        corpo += cab("grupo2", `${modo === "veic" ? "🔖" : "👤"} ${esc(g)}${extra}`, xg) + xg.map(linha).join("");
+      });
+    });
+  }
+  $("#tabela-lista").innerHTML = `<thead><tr><th>Data</th><th>Placa</th><th>Tipo</th><th>Condutor</th><th>Combustível</th>
+    <th class="num">Litros</th><th class="num">Valor</th><th class="num">R$/L</th><th class="num">Km</th><th class="num">Km rodado</th>
+    <th class="num">Km/L</th><th>Comprov.</th></tr></thead><tbody>${corpo}</tbody>`;
   $$("#tabela-lista tr.clicavel").forEach((tr) => tr.addEventListener("click", () => abrirDetalhe(+tr.dataset.id)));
 }
 
@@ -469,40 +509,55 @@ function renderDash() {
   const pv = [...agrupar(ds, (d) => d.placa).entries()].sort((a, b) => b[1].valor - a[1].valor);
   grafico("g-veic", "bar", pv.map((x) => x[0]), [{ label: "R$", data: pv.map((x) => +x[1].valor.toFixed(2)), backgroundColor: pv.map((_, i) => CORES[i % CORES.length]), borderRadius: 6 }],
     { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
-  const pcd = [...agrupar(ds, quemUsou).entries()].sort((a, b) => b[1].valor - a[1].valor);
-  grafico("g-cond", "bar", pcd.map((x) => x[0]), [{ label: "R$", data: pcd.map((x) => +x[1].valor.toFixed(2)), backgroundColor: pcd.map((_, i) => CORES[(i + 3) % CORES.length]), borderRadius: 6 }],
+
+  // condutor separado dentro de cada Tipo (Motocicleta / Pickup)
+  const chaveTC = (d) => `${d.tipo}|${quemUsou(d)}`;
+  const ptc = [...agrupar(ds, chaveTC).entries()].map(([k, a]) => { const [tp, nome] = k.split("|"); return { tp, nome, a }; })
+    .sort((x, y) => ORDEM_TIPO(x.tp) - ORDEM_TIPO(y.tp) || y.a.valor - x.a.valor);
+  const corTipo = { Motocicleta: "#F26B21", Pickup: "#1E5AA8" };
+  grafico("g-cond", "bar", ptc.map((x) => `${ICONE_TIPO(x.tp)} ${x.nome}`), [{ label: "R$", data: ptc.map((x) => +x.a.valor.toFixed(2)),
+    backgroundColor: ptc.map((x) => corTipo[x.tp] || "#7B4FD6"), borderRadius: 6 }],
     { indexAxis: "y", scales: { y: { ticks: { autoSkip: false } } } });
   const pc = [...agrupar(ds, (d) => d.combustivel).entries()];
   grafico("g-comb", "doughnut", pc.map((x) => x[0]), [{ data: pc.map((x) => +x[1].valor.toFixed(2)), backgroundColor: ["#1E5AA8", "#7DC243", "#F26B21", "#7B4FD6"], borderWidth: 3 }]);
 
   const kmlDe = (a) => (a.litrosKm ? a.kmR / a.litrosKm : null);
-  // desempenho por condutor (usuário do veículo)
-  const veicsDe = (fn) => [...new Set(ds.filter(fn).map((d) => d.placa))].join(", ");
-  $("#tabela-cond-desemp").innerHTML = `<thead><tr><th>Condutor</th><th>Veículos usados</th><th>Responsável hoje por</th><th class="num">Abast.</th><th class="num">Valor</th>
-    <th class="num">Litros</th><th class="num">Km rodados</th><th class="num">Km/L</th><th class="num">R$/km</th></tr></thead><tbody>` +
-    pcd.map(([nome, a]) => {
-      const c = S.condutores.find((x) => x.nome === nome);
-      const hoje = c ? S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => v.placa).join(", ") : "";
-      return `<tr><td><b>${esc(nome)}</b></td><td>${esc(veicsDe((d) => quemUsou(d) === nome))}</td><td>${esc(hoje || "—")}</td>
-        <td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td><td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td>
-        <td class="num"><b>${num(kmlDe(a), 1)}</b></td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`;
-    }).join("") + "</tbody>";
-
-  // desempenho por veículo, comparando com a média do tipo
   const porTipo = agrupar(ds, (d) => d.tipo);
+  const linhaTipo = (tp, cols) => { const a = porTipo.get(tp);
+    return `<tr class="grupo1"><td colspan="${cols - 6}">${ICONE_TIPO(tp)} ${esc(tp)}</td><td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td>
+      <td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td><td class="num">${num(kmlDe(a), 1)}</td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`; };
+
+  // desempenho por condutor, dentro de cada tipo
+  let html = "", tpAnt = null;
+  ptc.forEach(({ tp, nome, a }) => {
+    if (tp !== tpAnt) { html += linhaTipo(tp, 9); tpAnt = tp; }
+    const xs = ds.filter((d) => d.tipo === tp && quemUsou(d) === nome);
+    const c = S.condutores.find((x) => x.nome === nome);
+    const hoje = c ? S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => v.placa).join(", ") : "";
+    html += `<tr><td>&nbsp;&nbsp;👤 <b>${esc(nome)}</b></td><td>${esc([...new Set(xs.map((d) => d.placa))].join(", "))}</td><td>${esc(hoje || "—")}</td>
+      <td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td><td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td>
+      <td class="num"><b>${num(kmlDe(a), 1)}</b></td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`;
+  });
+  $("#tabela-cond-desemp").innerHTML = `<thead><tr><th>Condutor</th><th>Veículos usados</th><th>Responsável hoje por</th><th class="num">Abast.</th><th class="num">Valor</th>
+    <th class="num">Litros</th><th class="num">Km rodados</th><th class="num">Km/L</th><th class="num">R$/km</th></tr></thead><tbody>${html}</tbody>`;
+
+  // desempenho por veículo, dentro de cada tipo
   const info = new Map(ds.map((d) => [d.placa, d]));
-  $("#tabela-desemp").innerHTML = `<thead><tr><th>Placa</th><th>Tipo</th><th>Setor</th><th>Responsável atual</th><th>Condutores no período</th><th class="num">Abast.</th>
-    <th class="num">Valor</th><th class="num">Litros</th><th class="num">Km rodados</th><th class="num">Km/L</th><th class="num">Média do tipo</th><th class="num">R$/km</th></tr></thead><tbody>` +
-    pv.map(([placa, a]) => {
-      const i = info.get(placa); const mt = porTipo.get(i.tipo);
-      const kml = kmlDe(a), med = kmlDe(mt);
-      const conds = [...new Set(ds.filter((d) => d.placa === placa && d.condutor).map((d) => d.condutor))].join(", ");
-      const resp = respDe(S.veiculos.find((v) => v.placa === placa));
-      return `<tr class="${kml && med && kml < med * 0.8 ? "ruim" : ""}"><td><b>${esc(placa)}</b></td><td>${esc(i.tipo)}</td><td>${esc(i.setor || "")}</td>
-        <td>${resp ? `<span class="chip">👤 ${esc(resp.nome)}</span>` : "—"}</td><td>${esc(conds || "—")}</td>
-        <td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td><td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td>
-        <td class="num"><b>${num(kml, 1)}</b></td><td class="num">${num(med, 1)}</td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`;
-    }).join("") + "</tbody>";
+  const pvt = [...pv].sort((x, y) => ORDEM_TIPO(info.get(x[0]).tipo) - ORDEM_TIPO(info.get(y[0]).tipo) || y[1].valor - x[1].valor);
+  html = ""; tpAnt = null;
+  pvt.forEach(([placa, a]) => {
+    const i = info.get(placa); const mt = porTipo.get(i.tipo);
+    if (i.tipo !== tpAnt) { html += linhaTipo(i.tipo, 12); tpAnt = i.tipo; }
+    const kml = kmlDe(a), med = kmlDe(mt);
+    const conds = [...new Set(ds.filter((d) => d.placa === placa && d.condutor).map((d) => d.condutor))].join(", ");
+    const resp = respDe(S.veiculos.find((v) => v.placa === placa));
+    html += `<tr class="${kml && med && kml < med * 0.8 ? "ruim" : ""}"><td><b>${esc(placa)}</b></td><td>${esc(i.setor || "")}</td>
+      <td>${resp ? `<span class="chip">👤 ${esc(resp.nome)}</span>` : "—"}</td><td>${esc(conds || "—")}</td><td class="num">${num(med, 1)}</td><td></td>
+      <td class="num">${a.n}</td><td class="num">${brl(a.valor)}</td><td class="num">${num(a.litros, 1)}</td><td class="num">${num(a.kmR)}</td>
+      <td class="num"><b>${num(kml, 1)}</b></td><td class="num">${a.kmR ? brl(a.valorKm / a.kmR) : "—"}</td></tr>`;
+  });
+  $("#tabela-desemp").innerHTML = `<thead><tr><th>Placa</th><th>Setor</th><th>Responsável atual</th><th>Condutores no período</th><th class="num">Média km/L do tipo</th><th></th>
+    <th class="num">Abast.</th><th class="num">Valor</th><th class="num">Litros</th><th class="num">Km rodados</th><th class="num">Km/L</th><th class="num">R$/km</th></tr></thead><tbody>${html}</tbody>`;
 }
 
 /* ===================== ALERTAS ===================== */
@@ -532,68 +587,95 @@ function renderAlertas() {
 function renderCadastros() {
   const fv = $("#form-veic");
   fv.combustivel_padrao.innerHTML = `<option value="">Combustível padrão</option>` + S.combustiveis.map((c) => `<option>${esc(c.nome)}</option>`).join("");
-  $("#tabela-veic").innerHTML = `<thead><tr><th>Placa</th><th>Tipo</th><th>Responsável (usuário)</th><th></th><th>Marca</th><th>Modelo</th><th>Setor</th><th>Combustível</th><th>Situação</th></tr></thead><tbody>` +
-    S.veiculos.map((v) => {
-      const r = respDe(v);
-      return `<tr class="clicavel" data-id="${v.id}"><td><b>${esc(v.placa)}</b></td><td>${v.tipo === "Motocicleta" ? "🏍️" : "🛻"} ${esc(v.tipo)}</td>
-      <td>${r ? `<span class="chip">👤 ${esc(r.nome)}</span>` : `<span class="chip chip-vazio">sem responsável</span>`}</td>
-      <td><button class="btn btn-laranja btn-peq btn-alterar" data-id="${v.id}">🔁 Alterar</button></td>
+  const vs = [...S.veiculos].sort((a, b) => ORDEM_TIPO(a.tipo) - ORDEM_TIPO(b.tipo) || a.placa.localeCompare(b.placa));
+  let html = "", tpAnt = null;
+  vs.forEach((v) => {
+    if (v.tipo !== tpAnt) { html += `<tr class="grupo1"><td colspan="9">${ICONE_TIPO(v.tipo)} ${esc(v.tipo)} <small>(${vs.filter((x) => x.tipo === v.tipo).length})</small></td></tr>`; tpAnt = v.tipo; }
+    const r = respDe(v), ha = histAtual(v.id), temp = ha?.tipo === "temporaria", ant = temp ? histAnterior(v.id) : null;
+    html += `<tr class="clicavel" data-id="${v.id}"><td><b>${esc(v.placa)}</b></td>
+      <td>${r ? `<span class="chip">👤 ${esc(r.nome)}</span>` : `<span class="chip chip-vazio">sem responsável</span>`}
+          ${temp ? `<span class="chip chip-temp" title="Troca temporária desde ${dataBR(ha.inicio)}">⏳ temporário · volta p/ ${esc(nomeCond(ant?.condutor_id))}</span>` : ""}</td>
+      <td class="acoes"><button class="btn btn-laranja btn-peq btn-alterar" data-id="${v.id}">🔁 Alterar</button>
+          ${temp ? `<button class="btn btn-verde btn-peq btn-retornar" data-id="${v.id}">🔙 Retornar</button>` : ""}</td>
       <td>${esc(v.marca || "")}</td><td>${esc(v.modelo || "")}</td>
-      <td>${esc(v.setor || "")}</td><td>${esc(v.combustivel_padrao || "")}</td><td>${v.ativo ? "✅ Ativo" : "⛔ Inativo"}</td></tr>`;
-    }).join("") + "</tbody>";
+      <td>${esc(v.setor || "")}</td><td>${esc(v.combustivel_padrao || "")}</td><td>${v.ativo ? "✅ Ativo" : "⛔ Inativo"}</td>
+      <td>${ha ? dataBR(ha.inicio) : "—"}</td></tr>`;
+  });
+  $("#tabela-veic").innerHTML = `<thead><tr><th>Placa</th><th>Responsável (usuário)</th><th></th><th>Marca</th><th>Modelo</th><th>Setor</th><th>Combustível</th><th>Situação</th><th>Desde</th></tr></thead><tbody>${html}</tbody>`;
   $$("#tabela-veic tr.clicavel").forEach((tr) => tr.addEventListener("click", (e) => {
-    if (e.target.closest(".btn-alterar")) return;
+    if (e.target.closest(".acoes")) return;
     const v = S.veiculos.find((x) => x.id == tr.dataset.id);
     ["id", "placa", "tipo", "marca", "modelo", "setor", "combustivel_padrao"].forEach((k) => (fv[k].value = v[k] ?? ""));
     fv.ativo.checked = v.ativo; fv.placa.focus();
   }));
-  $$("#tabela-veic .btn-alterar").forEach((b) => b.addEventListener("click", () => abrirAlterarResp(+b.dataset.id)));
+  $$("#tabela-veic .btn-alterar").forEach((b) => b.addEventListener("click", () => abrirAlterarResp(+b.dataset.id, false)));
+  $$("#tabela-veic .btn-retornar").forEach((b) => b.addEventListener("click", () => abrirAlterarResp(+b.dataset.id, true)));
+
+  // histórico geral de trocas e retornos
+  const veic = (id) => S.veiculos.find((v) => v.id === id);
+  const hs = [...(S.hist || [])].sort((a, b) => (a.inicio < b.inicio ? 1 : a.inicio > b.inicio ? -1 : b.id - a.id));
+  $("#tabela-hist").innerHTML = `<thead><tr><th>A partir de</th><th>Placa</th><th>Tipo</th><th>Movimento</th><th>De</th><th>Para</th><th>Até</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>` +
+    (hs.length ? hs.map((h) => {
+      const v = veic(h.veiculo_id) || {}; const doVeic = S.hist.filter((x) => x.veiculo_id === h.veiculo_id);
+      const ant = doVeic[doVeic.indexOf(h) - 1];
+      return `<tr class="mov-${h.tipo}"><td>${dataBR(h.inicio)}</td><td><b>${esc(v.placa || "")}</b></td><td>${ICONE_TIPO(v.tipo)}</td><td>${TIPOS_TROCA[h.tipo] || h.tipo}</td>
+        <td>${ant ? esc(nomeCond(ant.condutor_id)) : "—"}</td><td><b>${esc(nomeCond(h.condutor_id))}</b></td><td>${h.fim ? dataBR(h.fim) : "<b>atual</b>"}</td>
+        <td>${esc(h.motivo || "")}</td><td>${esc(S.nomesUsu?.[h.alterado_por] || (h.alterado_por ? "—" : "importação"))}</td></tr>`;
+    }).join("") : `<tr><td colspan="9">Nenhuma troca registrada.</td></tr>`) + "</tbody>";
+
   const fc = $("#form-cond");
   $("#tabela-cond").innerHTML = `<thead><tr><th>Nome</th><th>Responsável hoje por</th><th>Situação</th><th class="num">Abastecimentos no ano</th></tr></thead><tbody>` +
     S.condutores.map((c) => `<tr class="clicavel" data-id="${c.id}"><td><b>${esc(c.nome)}</b></td>
-      <td>${esc(S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => v.placa).join(", ") || "—")}</td><td>${c.ativo ? "✅ Ativo" : "⛔ Inativo"}</td>
+      <td>${esc(S.veiculos.filter((v) => v.condutor_id === c.id).map((v) => `${ICONE_TIPO(v.tipo)} ${v.placa}`).join(", ") || "—")}</td><td>${c.ativo ? "✅ Ativo" : "⛔ Inativo"}</td>
       <td class="num">${S.dados.filter((d) => d.condutor_id === c.id).length}</td></tr>`).join("") + "</tbody>";
   $$("#tabela-cond tr.clicavel").forEach((tr) => tr.addEventListener("click", () => {
     const c = S.condutores.find((x) => x.id == tr.dataset.id); fc.id.value = c.id; fc.nome.value = c.nome; fc.ativo.checked = c.ativo; fc.nome.focus();
   }));
 }
 
-/* ---------- ALTERAR RESPONSÁVEL (com senha) ---------- */
-async function abrirAlterarResp(veicId) {
+/* ---------- ALTERAR / RETORNAR RESPONSÁVEL (com senha) ---------- */
+async function abrirAlterarResp(veicId, retorno) {
   const v = S.veiculos.find((x) => x.id === veicId); if (!v) return;
   const f = $("#form-resp"); f.reset();
-  f.veiculo_id.value = v.id;
-  const atual = respDe(v);
-  $("#resp-veic").innerHTML = `${v.tipo === "Motocicleta" ? "🏍️" : "🛻"} <b>${esc(v.placa)}</b> · ${esc(v.tipo)} ${esc(v.modelo || "")}`;
-  $("#resp-atual").innerHTML = atual ? `👤 <b>${esc(atual.nome)}</b>` : "<i>sem responsável</i>";
+  f.veiculo_id.value = v.id; f.dataset.retorno = retorno ? "1" : "";
+  const atual = respDe(v), ha = histAtual(v.id), ant = histAnterior(v.id);
+  $("#resp-titulo").textContent = retorno ? "🔙 Retornar veículo ao responsável anterior" : "🔁 Alterar responsável do veículo";
+  $("#resp-veic").innerHTML = `${ICONE_TIPO(v.tipo)} <b>${esc(v.placa)}</b> · ${esc(v.tipo)} ${esc(v.modelo || "")}`;
+  $("#resp-atual").innerHTML = (atual ? `👤 <b>${esc(atual.nome)}</b>` : "<i>sem responsável</i>") + (ha ? ` <small>desde ${dataBR(ha.inicio)}${ha.tipo === "temporaria" ? " (temporário)" : ""}</small>` : "");
+  $$(".so-troca", f).forEach((x) => x.classList.toggle("oculto", retorno));
+  $("#resp-volta").classList.toggle("oculto", !retorno);
+  $("#resp-volta").innerHTML = retorno ? `O veículo volta para <b>👤 ${esc(nomeCond(ant?.condutor_id))}</b>. O retorno fica registrado no histórico.` : "";
   f.condutor_id.innerHTML = `<option value="">— sem responsável —</option>` +
     S.condutores.filter((c) => c.ativo).map((c) => `<option value="${c.id}" ${atual?.id === c.id ? "disabled" : ""}>${esc(c.nome)}${atual?.id === c.id ? " (atual)" : ""}</option>`).join("");
-  f.condutor_id.value = "";
-  f.data.value = hojeISO();
+  f.condutor_id.value = ""; f.condutor_id.required = !retorno;
+  f.data.value = hojeISO(); f.data.min = ha?.inicio || "";
+  f.motivo.placeholder = retorno ? "ex.: voltou das férias, moto saiu da oficina…" : "ex.: férias, oficina, desligamento…";
   $("#resp-msg").textContent = "";
-  $("#resp-hist").innerHTML = "<p class='legenda'>Carregando histórico…</p>";
-  $("#modal-resp").classList.remove("oculto");
-  const { data } = await sb.from("comb_veiculo_responsaveis").select("*").eq("veiculo_id", v.id).order("inicio", { ascending: false }).order("id", { ascending: false });
-  const nome = (id) => S.condutores.find((c) => c.id === id)?.nome || "—";
-  $("#resp-hist").innerHTML = (data || []).length
-    ? `<table class="tabela"><thead><tr><th>Responsável</th><th>De</th><th>Até</th><th>Motivo</th></tr></thead><tbody>` +
-      data.map((h) => `<tr><td>${esc(nome(h.condutor_id))}</td><td>${dataBR(h.inicio)}</td><td>${h.fim ? dataBR(h.fim) : "<b>atual</b>"}</td><td>${esc(h.motivo || "")}</td></tr>`).join("") + "</tbody></table>"
+  $("#btn-resp-salvar").textContent = retorno ? "🔒 Confirmar retorno" : "🔒 Confirmar alteração";
+  const hs = (S.hist || []).filter((h) => h.veiculo_id === v.id).slice().reverse();
+  $("#resp-hist").innerHTML = hs.length
+    ? `<table class="tabela"><thead><tr><th>Movimento</th><th>Responsável</th><th>De</th><th>Até</th><th>Motivo</th></tr></thead><tbody>` +
+      hs.map((h) => `<tr class="mov-${h.tipo}"><td>${TIPOS_TROCA[h.tipo] || h.tipo}</td><td>${esc(nomeCond(h.condutor_id))}</td><td>${dataBR(h.inicio)}</td>
+        <td>${h.fim ? dataBR(h.fim) : "<b>atual</b>"}</td><td>${esc(h.motivo || "")}</td></tr>`).join("") + "</tbody></table>"
     : "<p class='legenda'>Sem histórico ainda.</p>";
+  $("#modal-resp").classList.remove("oculto");
 }
 $("#form-resp")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const f = e.target, msg = $("#resp-msg"), btn = $("#btn-resp-salvar");
+  const f = e.target, msg = $("#resp-msg"), btn = $("#btn-resp-salvar"), retorno = f.dataset.retorno === "1";
   msg.textContent = "";
   if (!f.senha.value) { msg.textContent = "Digite a sua senha para confirmar."; return; }
+  const texto = btn.textContent;
   btn.disabled = true; btn.textContent = "Confirmando…";
   const { error } = await sb.rpc("comb_trocar_responsavel", {
-    p_veiculo: +f.veiculo_id.value, p_condutor: f.condutor_id.value ? +f.condutor_id.value : null,
+    p_veiculo: +f.veiculo_id.value, p_condutor: retorno ? null : f.condutor_id.value ? +f.condutor_id.value : null,
     p_data: f.data.value || null, p_motivo: f.motivo.value, p_senha: f.senha.value,
+    p_tipo: retorno ? "retorno" : f.querySelector("input[name=tipo]:checked")?.value || "troca",
   });
-  btn.disabled = false; btn.textContent = "🔒 Confirmar alteração";
+  btn.disabled = false; btn.textContent = texto;
   if (error) { msg.textContent = error.message; return; }
   $("#modal-resp").classList.add("oculto");
-  toast("Responsável alterado! 🎉");
+  toast(retorno ? "Retorno registrado! 🔙" : "Responsável alterado! 🎉");
   await carregarCadastros(); renderCadastros(); renderDash();
 });
 async function salvarCad(tabela, form, reg) {

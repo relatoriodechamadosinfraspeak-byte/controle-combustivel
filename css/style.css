@@ -185,3 +185,21 @@ label.conferir input,label.conferir select{background:var(--alerta-c);border-col
   .graficos,.graficos.g3{grid-template-columns:1fr}
 }
 #resp-hist{overflow-x:auto} #resp-hist td{white-space:normal}
+
+/* ---------- agrupamentos e trocas ---------- */
+.tabela tr.grupo1 td{background:linear-gradient(90deg,#16233F,#1E5AA8)!important;color:#fff;font-weight:800;font-size:1rem}
+.tabela tr.grupo1 td small{opacity:.8;font-weight:600}
+.tabela tr.grupo2 td{background:#FFF1E6!important;color:#8A3B0B;font-weight:800;border-top:2px solid #FFD2B5}
+.tabela tr.grupo2 td small{font-weight:600;color:#A0603A}
+.chip-temp{background:#FFF3D1;color:#9A6200;margin-left:4px}
+.btn-verde{background:linear-gradient(135deg,#1E8A4C,#7DC243);color:#fff;box-shadow:0 4px 12px rgba(30,138,76,.3)}
+td.acoes{display:flex;gap:6px}
+.tipo-troca{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.radio{flex-direction:column;gap:2px;border:2px solid var(--borda);border-radius:14px;padding:10px 12px;cursor:pointer;font-weight:600}
+.radio small{color:var(--cinza);font-weight:500}
+.radio input{width:auto;margin:0 0 4px}
+.radio:has(input:checked){border-color:var(--laranja);background:#FFF4EC}
+.aviso-volta{background:var(--ok-c);color:var(--ok);padding:12px 14px;border-radius:12px;font-weight:600}
+.tabela tr.mov-temporaria td{background:#FFFBEA}
+.tabela tr.mov-retorno td{background:#EEFAF1}
+@media (max-width:560px){ .tipo-troca{grid-template-columns:1fr} }

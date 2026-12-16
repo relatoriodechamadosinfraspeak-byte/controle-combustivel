@@ -127,6 +127,11 @@
           <label>Veículo <select id="f-veic"></select></label>
           <label>Condutor <select id="f-cond"></select></label>
           <label>Combustível <select id="f-comb"></select></label>
+          <label>Agrupar por <select id="f-agrupar">
+            <option value="cond">Tipo › Condutor</option>
+            <option value="veic">Tipo › Veículo</option>
+            <option value="">Sem agrupar (por data)</option>
+          </select></label>
           <button id="btn-csv" class="btn btn-sec">⬇ Exportar Excel (CSV)</button>
         </div>
         <div id="lista-resumo" class="resumo"></div>
@@ -189,6 +194,11 @@
         <div class="tabela-wrap"><table id="tabela-veic" class="tabela"></table></div>
       </div>
       <div class="cartao">
+        <h2>📜 Histórico de trocas e retornos</h2>
+        <p class="legenda">Toda troca de responsável (definitiva ou temporária) e todo retorno ficam registrados aqui, com data, motivo e quem fez.</p>
+        <div class="tabela-wrap"><table id="tabela-hist" class="tabela"></table></div>
+      </div>
+      <div class="cartao">
         <h2>👤 Condutores</h2>
         <form id="form-cond" class="linha-form">
           <input name="id" type="hidden">
@@ -234,14 +244,19 @@
 <div id="modal-resp" class="modal oculto">
   <form id="form-resp" class="modal-box medio">
     <button type="button" class="fechar" data-fechar="modal-resp">✕</button>
-    <h2>🔁 Alterar responsável do veículo</h2>
+    <h2 id="resp-titulo">🔁 Alterar responsável do veículo</h2>
     <input type="hidden" name="veiculo_id">
     <div class="resp-topo">
       <div><small>Veículo</small><div id="resp-veic"></div></div>
       <div><small>Responsável atual</small><div id="resp-atual"></div></div>
     </div>
+    <div id="resp-volta" class="aviso-volta oculto"></div>
+    <div class="tipo-troca so-troca">
+      <label class="radio"><input type="radio" name="tipo" value="troca" checked> 🔁 <b>Troca definitiva</b><small>o veículo passa a ser desta pessoa</small></label>
+      <label class="radio"><input type="radio" name="tipo" value="temporaria"> ⏳ <b>Troca temporária</b><small>férias, folga, oficina… depois use "Retornar"</small></label>
+    </div>
     <div class="grade grade2">
-      <label>Novo responsável <select name="condutor_id"></select></label>
+      <label class="so-troca">Novo responsável <select name="condutor_id"></select></label>
       <label>A partir de <input type="date" name="data" required></label>
       <label class="col3">Motivo <input name="motivo" placeholder="ex.: troca de moto, férias, desligamento…"></label>
       <label class="col3">🔒 Sua senha (confirmação do ADM)
@@ -253,7 +268,7 @@
       <button type="button" class="btn btn-sec" data-fechar="modal-resp">Cancelar</button>
       <button type="submit" class="btn btn-pri" id="btn-resp-salvar">🔒 Confirmar alteração</button>
     </div>
-    <h3>📜 Histórico de responsáveis</h3>
+    <h3>📜 Histórico deste veículo</h3>
     <div id="resp-hist"></div>
   </form>
 </div>
